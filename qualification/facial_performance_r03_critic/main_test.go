@@ -82,3 +82,21 @@ func TestOutputDoesNotContainBiologicalApproval(t *testing.T){
   if strings.Contains(string(b),bad){t.Fatal("invented verdict")}
  }
 }
+
+
+func TestRightsAndNestedJSONShadowingDenied(t *testing.T){
+ _,raw:=original(t)
+ for name,bad:=range map[string][]byte{
+  "double_rights":bytes.Replace(raw,[]byte("\"rights\":"),[]byte("\"rights\":\"PRIVATE_REAL_PERSON\",\"rights\":"),1),
+  "double_nested_mode":bytes.Replace(raw,[]byte("\"mode\":"),[]byte("\"mode\":\"avoid\",\"mode\":"),1),
+ }{
+  t.Run(name,func(t *testing.T){
+   if _,err:=parse(bad);err==nil||!strings.Contains(err.Error(),"DUPLICATE_JSON_KEY"){t.Fatalf("shadowing accepted: %v",err)}
+  })
+ }
+}
+func TestExcessiveInputNestingDenied(t *testing.T){
+ raw:=[]byte("0")
+ for i:=0;i<65;i++{raw=append(append([]byte("["),raw...),']')}
+ if _,err:=parse(raw);err==nil{t.Fatal("unbounded document nesting")}
+}
