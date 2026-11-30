@@ -95,3 +95,86 @@ jobs:
           name: r04-independent-hidden-ground-truth-critic
           path: r04-independent-video-critic.json
           retention-days: 2
+
+  corrected-cup-source-stager:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r03-native-fictional-blender-evidence
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 46361989355
+          github-token: ${{ github.token }}
+          path: improved-cup-source
+      - name: Original corrected-cup source, exact bytes and stage video only
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '6d42813f22d0e67164e6507bbb056f76ff034eb9a399221cd77ec73f4bcdba1d  improved-cup-source/face_proxy_48f.mp4' | sha256sum --check
+          test "$(stat -c %s improved-cup-source/face_proxy_48f.mp4)" -eq 7308
+          mkdir improved-cup-video
+          cp improved-cup-source/face_proxy_48f.mp4 improved-cup-video/face_proxy_48f.mp4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r04-corrected-cup-video-only
+          path: improved-cup-video/
+          retention-days: 2
+  corrected-cup-source-blind-observer:
+    needs: corrected-cup-source-stager
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r04-corrected-cup-video-only
+          path: corrected-cup-video-only
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Same unchanged pixel observer on different genuine cup geometry
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 qualification/facial_performance_r04_inverse/observe_video.py \
+            --video corrected-cup-video-only/face_proxy_48f.mp4 \
+            --out corrected-cup-inverse.json
+          sha256sum corrected-cup-inverse.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r04-corrected-cup-blinded-image-estimates
+          path: corrected-cup-inverse.json
+          retention-days: 2
+  corrected-cup-independent-source-critic:
+    needs: corrected-cup-source-blind-observer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r03-native-fictional-blender-evidence
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 46361989355
+          github-token: ${{ github.token }}
+          path: corrected-cup-hidden-source
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r04-corrected-cup-blinded-image-estimates
+          path: corrected-cup-estimates
+      - name: Independent source-control comparison; transfer only between original prop meshes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 qualification/facial_performance_r04_inverse/evaluate_hidden_source.py \
+            --observations corrected-cup-estimates/corrected-cup-inverse.json \
+            --source-manifest corrected-cup-hidden-source/source_native_manifest.json \
+            --source-video corrected-cup-hidden-source/face_proxy_48f.mp4 \
+            --out corrected-cup-independent-critic.json
+          sha256sum corrected-cup-independent-critic.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r04-corrected-cup-independent-critic
+          path: corrected-cup-independent-critic.json
+          retention-days: 2
