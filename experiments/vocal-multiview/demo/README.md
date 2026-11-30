@@ -18,3 +18,15 @@ done
 ```
 
 Dedicated `vocal-video-r08.yml` runs the **actual** Chrome/FFmpeg pipelines on public standard GitHub Actions CPU, verifies 60 H.264 frames at 20fps and AAC 48k across all three outputs, validates A/V duration and start alignment, and preserves exact sample rate and original WAV source hashes. It never uploads preview video/audio binaries to public artifacts or releases. Actual iPhone/Safari playback, real native GPU/3D biomechanical validity, lip-sync of speech phonemes and perceptual quality remain unqualified. Video is useful for **visual review of source-state synchronization**, not scientific acceptance.
+
+## First hosted RED (retained, not silently overwritten)
+
+Public test-merge `6e63b8934edec816045ac42c3d30e254945ba716`
+[run 46361974873](https://github.com/SemperSupra/stable-character-pipeline/actions/runs/46361974873)
+exited in initial setup before creating any frames. Shell `set -e` and silent
+`command -v ffmpeg` meant the missing media binary was not separately
+identified; Chromium had been certified on this runner family earlier. The
+corrective workflow now prints FFmpeg/ffprobe version and uses standard free
+Ubuntu `apt` only if the binary is missing. Neither image/audio/mux acceptance
+or any license/privacy gate has been relaxed. Hosted GREEN remains unclaimed
+until a corrected exact-head run has been independently inspected.
