@@ -1,0 +1,46 @@
+name: Vocal R08-B native browser raster and view-clock qualification
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/browserqa/**'
+      - '.github/workflows/vocal-browser-pixel-r08.yml'
+permissions:
+  contents: read
+jobs:
+  real-chrome:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read-only source checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # pinned; vetted by existing native Chrome R055
+        with:
+          persist-credentials: false
+      - name: Native Chrome pixels and independent screenshot audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --version
+          chrome_bin="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || true)"
+          [[ -n "$chrome_bin" ]] || { echo 'Native Chrome missing (fail-closed)'; exit 1; }
+          "$chrome_bin" --version
+          CHROME_BIN="$chrome_bin" VOCAL_BROWSER_SCREENSHOT="$RUNNER_TEMP/vocal-r08-browser.png" \
+            node experiments/vocal-multiview/browserqa/qualify.mjs > "$RUNNER_TEMP/vocal-r08-browser-receipt.json"
+          python3 - "$RUNNER_TEMP/vocal-r08-browser-receipt.json" "$RUNNER_TEMP/vocal-r08-browser.png" <<'PY'
+          import json,sys,hashlib,struct
+          r=json.load(open(sys.argv[1],encoding='utf-8'))
+          png=open(sys.argv[2],'rb').read()
+          assert r['schema']=='vocal_multiview_browser_pixels.v0'
+          assert r['status']=='PASS_ACTUAL_CHROME_RASTER_ONLY'
+          assert r['actual_browser'] is True and r['check_count']>=20
+          assert r['source_route']=='HTTP_E2E_ORIGINAL_MODULE'
+          assert r['viewports_tested']==[320,375]
+          assert r['screenshot_sha256']==hashlib.sha256(png).hexdigest()
+          assert png[:8]==b'\x89PNG\r\n\x1a\n'
+          assert struct.unpack('>II',png[16:24])==(375,812)  # Last mobile viewport in CDP
+          assert r['real_iphone_voiceover']=='NOT_TESTED'
+          assert r['scientific_claims']=='NOT_QUALIFIED'
+          print('PASS independent screenshot SHA/PNG dimensions and real browser receipts; NOT GPU/iOS/VoiceOver/science')
+          PY
+          sha256sum "$RUNNER_TEMP/vocal-r08-browser-receipt.json" "$RUNNER_TEMP/vocal-r08-browser.png"
+      - name: Baseline R06 remains reproducible
+        run: node --test experiments/vocal-multiview/core.test.mjs
