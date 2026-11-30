@@ -62,3 +62,16 @@ test('reject unsupported mode, time, clock and mixed graph/trace modes',()=>{
   assert.throws(()=>projectionAt(g,{sample_index:0,rate_hz:RATE,frame:frameAt('avian',0)}),RangeError);
   assert.throws(()=>projectionAt(g,{sample_index:0,rate_hz:RATE,frame:{...frameAt('human',0),epistemic_status:'measured'}}),RangeError);
 });
+
+test('a human-labeled graph cannot silently contain insect organs or aquatic medium',()=>{
+  const mixed=exampleGraph('human');mixed.nodes[1].mechanism='tymbal_snap';
+  assert.throws(()=>validateGraph(mixed),/family\/organ mismatch/);
+  const wrongMedium=exampleGraph('human');wrongMedium.medium='water';
+  assert.throws(()=>validateGraph(wrongMedium),/family\/medium mismatch/);
+});
+test('R06 source-frame rate and duration are pinned, not relabeled by a viewer',()=>{
+  const g=exampleGraph('human'),f=frameAt('human',48000);
+  assert.throws(()=>projectionAt(g,{sample_index:48000,rate_hz:44100,frame:f}),/clock\/duration mismatch/);
+  assert.throws(()=>projectionAt(g,{sample_index:48000,rate_hz:RATE,frame:{...f,model_version:'future_engine'}}),/clock\/duration mismatch/);
+  assert.throws(()=>projectionAt(g,{sample_index:144001,rate_hz:RATE,frame:{...f,sample_index:144001}}),/clock\/duration mismatch/);
+});
