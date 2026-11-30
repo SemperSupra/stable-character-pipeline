@@ -15,6 +15,17 @@ const ID = /^[a-z][a-z0-9_-]{0,47}$/;
 const MODES = new Set(['human','avian','cetacean','fish','insect','robot','alien']);
 const MEDIA = new Set(['air','water','hypothetical']);
 const PROJECTIONS = new Set(['airway_area_schematic','mechanism_network']);
+// v0 named exemplars are deliberately narrow; a hypothetical hybrid needs a new
+// explicit type rather than smuggling an insect source into a 'human' scene.
+const FAMILY = Object.freeze({
+  human:['airflow','glottal_fold','oral_nasal_tract','mouth_nose','air'],
+  avian:['airflow','syringeal_labium','trachea_beak','beak','air'],
+  cetacean:['airflow','phonic_lip','nasal_resonator','underwater_head','water'],
+  fish:['muscle','sonic_muscle','swimbladder','fish_body','water'],
+  insect:['muscle','tymbal_snap','body_resonator','exoskeleton','air'],
+  robot:['electrical','oscillator','electronic_filter','loudspeaker','air'],
+  alien:['hypothetical','invented_membrane','imaginary_cavity','imaginary_aperture','hypothetical'],
+});
 const assert = (p,reason) => {if(!p) throw new RangeError(reason);};
 const fields = (obj, keys, label) => {
   assert(obj && typeof obj==='object' && !Array.isArray(obj),`${label}: object required`);
@@ -28,6 +39,7 @@ export function validateGraph(graph) {
   assert(graph.classification===CLASSIFICATION,'unsafe classification');
   assert(graph.scientific_status==='schematic_unvalidated','unqualified scientific claim');
   assert(MEDIA.has(graph.medium),'unsupported medium');
+  assert(graph.medium===FAMILY[graph.kind][4],'family/medium mismatch');
   assert(PROJECTIONS.has(graph.projection_policy),'unsupported projection');
   assert(graph.projection_policy!=='airway_area_schematic'||graph.kind==='human','nonhuman cannot inherit human tract');
   assert(Array.isArray(graph.nodes) && graph.nodes.length>=4 && graph.nodes.length<=32,'node budget');
@@ -37,6 +49,7 @@ export function validateGraph(graph) {
     fields(n,['id','role','mechanism','solver_state'],'node');
     assert(typeof n.id==='string'&&ID.test(n.id)&&!nodes.has(n.id),'invalid or duplicate node id');
     assert(Object.hasOwn(ROLE,n.role)&&ROLE[n.role].has(n.mechanism),'invalid node role/mechanism');
+    assert(n.mechanism===FAMILY[graph.kind][['driver','exciter','coupler','radiator'].indexOf(n.role)],'family/organ mismatch');
     assert(n.solver_state==='not_integrated','unsupported real solver claim');
     counts[n.role]++;nodes.set(n.id,n);
   }
@@ -92,6 +105,7 @@ export function projectionAt(graph,{sample_index,rate_hz,frame=null}) {
   assert(Number.isSafeInteger(rate_hz)&&rate_hz>=8000&&rate_hz<=192000,'invalid sample rate');
   if(frame!==null){
     assert(frame&&frame.sample_index===sample_index&&frame.mode===graph.kind,'trace and graph disagree');
+    assert(frame.model_version==='vocal_multiview_proxy.v0'&&rate_hz===48000&&sample_index<=144000,'R06 frame model/clock/duration mismatch');
     assert(frame.classification===CLASSIFICATION&&frame.epistemic_status==='illustrative_proxy_not_anatomical_measurement','invalid source provenance');
   }
   const area=c.projection_policy==='airway_area_schematic'&&frame!==null?frame.areas_cm2:null;
