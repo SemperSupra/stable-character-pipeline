@@ -4,7 +4,7 @@ This is an independent **public synthetic** topology and projection contract sta
 
 Use `node --test experiments/vocal-multiview/topology/graph.test.mjs`.
 
-A mechanism graph has typed drivers, one or more independently addressable exciters, couplers and radiators. The only allowed initial causal edges are `driver -> exciter -> coupler -> radiator`; this intentionally excludes many plausible feedback loops, which require a separately versioned dynamic solver. The seven examples are **illustrative hypotheses**, not faithful species characterizations. `validation` rejects incomplete source paths and unknown/unsafe provenance, roles, units or purported calibrated solvers.
+A mechanism graph has typed drivers, one or more independently addressable exciters, couplers and radiators. The only allowed initial causal edges are `driver -> exciter -> coupler -> radiator`; this intentionally excludes many plausible feedback loops, which require a separately versioned dynamic solver. The seven examples are **illustrative hypotheses**, not faithful species characterizations. `validation` rejects incomplete source paths, inconsistent family/organ/medium tags, wrong R06 frame rate or duration, and unknown/unsafe provenance, roles or purported calibrated solvers.
 
 The three projection descriptors carry the **same sample index, source IDs, classification and epistemic label**. Only the human-inspired toy may show its R06 illustrative tract-area profile. Fish, insect, cetacean, robot, avian and fictional examples use mechanism-schematic projections instead of fabricating human sagittal anatomy. 3D is explicitly schematic and is not a measured/deformed tissue mesh.
 
