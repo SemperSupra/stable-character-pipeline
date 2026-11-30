@@ -16,6 +16,19 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+      - name: Free public Ubuntu FFmpeg preflight and bounded native install
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            echo 'Native FFmpeg/ffprobe not preinstalled; install free Ubuntu ffmpeg package on ephemeral public runner'
+            sudo apt-get -qq update
+            sudo DEBIAN_FRONTEND=noninteractive apt-get -y -q install --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg
+          command -v ffprobe
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
       - name: Generate real source 48k WAVs and capture 180 actual Chrome frames
         shell: bash
         run: |
