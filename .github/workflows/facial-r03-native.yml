@@ -39,6 +39,9 @@ jobs:
           assert d['audio_hz']==48000 and d['duration_samples']==96000
           print('R03_PINNED_R02_SOURCE_OK')
           PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
       - name: Install exact-version headless Blender Python runtime from PyPI
         shell: bash
         run: |
