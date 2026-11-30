@@ -153,9 +153,40 @@ try{
  const png=Buffer.from((await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})).data,'base64');
  check('real Chrome screenshot PNG evidence',png.length>2000&&png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])));
  if(shotPath)await fs.writeFile(shotPath,png);
+ // Optional R08-C source-only audiovisual production. This reuses the exact
+ // qualified native CDP driver; it never synthesizes or re-times the audio.
+ const synchronizedCaptures=[];
+ if(process.env.VOCAL_CAPTURE_DIR){
+  const dest=path.resolve(process.env.VOCAL_CAPTURE_DIR);
+  const modes=String(process.env.VOCAL_CAPTURE_MODES||'human').split(',');
+  assert.ok(modes.length>0&&modes.length<=3&&modes.every(x=>['human','avian','alien'].includes(x))&&new Set(modes).size===modes.length,'invalid capture modes');
+  await fs.mkdir(dest,{recursive:true});
+  await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+  await setInput('lang','en','change');
+  await setInput('yaw','30');
+  for(const mode of modes){
+   await setInput('mode',mode,'change');
+   const modeDir=path.join(dest,mode);await fs.mkdir(modeDir,{recursive:true});
+   const hashes=new Set();let first='',last='';
+   for(let n=0;n<60;n++){
+    const exactSample=n*2400; // 48,000 PCM samples / 20 visual FPS.
+    await evaluate(`(()=>{const s=document.getElementById('seek');s.value=${JSON.stringify(String(exactSample))};s.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
+    const valid=await evaluate(`document.getElementById('seek').value===${JSON.stringify(String(exactSample))}&&document.getElementById('readout').textContent.includes(${JSON.stringify('sample '+exactSample+'/144000')})`);
+    assert.ok(valid,mode+' frame '+n+' sample→visible-state mismatch');
+    await sleep(30); // compositor posts real canvas pixels after synchronous event draw
+    const b=Buffer.from((await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})).data,'base64');
+    assert.ok(b.length>3000&&b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),'invalid browser PNG');
+    const h=digest(b);hashes.add(h);if(n===0)first=h;if(n===59)last=h;
+    await fs.writeFile(path.join(modeDir,`frame-${String(n).padStart(4,'0')}.png`),b,{flag:'wx'});
+   }
+   assert.equal(hashes.size,60,mode+' repeated pixels or non-advancing capture');
+   synchronizedCaptures.push({mode,output_frames:60,frames_per_second:20,source_rate_hz:48000,samples_per_frame:2400,last_frame_sample_index:141600,first_frame_sha256:first,last_frame_sha256:last,
+      raster:'ACTUAL_CHROME_CAPTURE_NOT_ANATOMY',synchronization:'SAMPLE_INDEX_AS_SOURCE_TIMELINE_UNMUXED'});
+  }
+ }
  const receipt={schema:'vocal_multiview_browser_pixels.v0',status:'PASS_ACTUAL_CHROME_RASTER_ONLY',classification:'PUBLIC_SYNTHETIC_CANDIDATE_NOT_FINAL',source_model:'vocal_multiview_proxy.v0',
    actual_browser:true,source_route:process.env.VOCAL_BROWSER_INLINE==='1'?'INLINED_FOR_MANAGED_BROWSER_POLICY_NOT_SERVED_MODULE':'HTTP_E2E_ORIGINAL_MODULE',webgl_or_fallback:initial.status.includes('WebGL unavailable')?'CPU_3D_FALLBACK':'WEBGL_INITIALIZED_NOT_GPU_HIL',
    scientific_claims:'NOT_QUALIFIED',real_iphone_voiceover:'NOT_TESTED',perceptual_voice_quality:'NOT_TESTED',
-   checks,check_count:checks.length,canvas_digest_initial:initial.hashes,canvas_digest_1s:t1.hashes,screenshot_sha256:digest(png),screenshot_bytes:png.length,viewports_tested:[320,375]};
+   checks,check_count:checks.length,canvas_digest_initial:initial.hashes,canvas_digest_1s:t1.hashes,screenshot_sha256:digest(png),screenshot_bytes:png.length,viewports_tested:[320,375],synchronized_captures:synchronizedCaptures};
  console.log(JSON.stringify(receipt));
 }finally{await close();}
