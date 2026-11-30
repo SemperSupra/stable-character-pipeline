@@ -1,0 +1,152 @@
+{
+  "schema": "scp.face_activity_evidence.v0",
+  "rights": "ORIGINAL_SELF_AUTHORED_PUBLIC_SYNTHETIC",
+  "source_sha256": "9307b58c4c646f8b3e363b5a0f76b1de72963dc136871ee38021515c60cdf149",
+  "actor": "fictional_actor_a",
+  "activity": "straw_sip",
+  "audio_hz": 48000,
+  "duration_samples": 96000,
+  "phases": [
+    {
+      "id": "approach"
+    },
+    {
+      "id": "lip_seal",
+      "after": "approach"
+    },
+    {
+      "id": "sip",
+      "after": "lip_seal"
+    },
+    {
+      "id": "swallow",
+      "after": "sip"
+    },
+    {
+      "id": "retreat",
+      "after": "swallow"
+    }
+  ],
+  "observations": [
+    {
+      "id": "video_approach_start",
+      "phase": "approach",
+      "modality": "video",
+      "origin": "source_annotated",
+      "anchor": "start",
+      "sample": 0,
+      "resolution_samples": 2000,
+      "confidence": 1
+    },
+    {
+      "id": "video_approach_end",
+      "phase": "approach",
+      "modality": "video",
+      "origin": "source_annotated",
+      "anchor": "end",
+      "sample": 12000,
+      "resolution_samples": 2000,
+      "confidence": 1
+    },
+    {
+      "id": "video_lip_start",
+      "phase": "lip_seal",
+      "modality": "video",
+      "origin": "source_annotated",
+      "anchor": "start",
+      "sample": 24000,
+      "resolution_samples": 2000,
+      "confidence": 1
+    },
+    {
+      "id": "video_lip_end",
+      "phase": "lip_seal",
+      "modality": "video",
+      "origin": "source_annotated",
+      "anchor": "end",
+      "sample": 42000,
+      "resolution_samples": 2000,
+      "confidence": 1
+    },
+    {
+      "id": "image_lip_inside",
+      "phase": "lip_seal",
+      "modality": "image",
+      "origin": "source_annotated",
+      "anchor": "inside",
+      "sample": 30000,
+      "resolution_samples": 0,
+      "confidence": 1
+    },
+    {
+      "id": "audio_sip_start",
+      "phase": "sip",
+      "modality": "audio",
+      "origin": "inferred",
+      "anchor": "start",
+      "sample": 42500,
+      "resolution_samples": 2400,
+      "confidence": 0.6
+    },
+    {
+      "id": "audio_sip_end",
+      "phase": "sip",
+      "modality": "audio",
+      "origin": "inferred",
+      "anchor": "end",
+      "sample": 46000,
+      "resolution_samples": 2400,
+      "confidence": 0.6
+    },
+    {
+      "id": "audio_swallow_start",
+      "phase": "swallow",
+      "modality": "audio",
+      "origin": "inferred",
+      "anchor": "start",
+      "sample": 47000,
+      "resolution_samples": 2400,
+      "confidence": 0.5
+    },
+    {
+      "id": "audio_swallow_end",
+      "phase": "swallow",
+      "modality": "audio",
+      "origin": "inferred",
+      "anchor": "end",
+      "sample": 50000,
+      "resolution_samples": 2400,
+      "confidence": 0.5
+    },
+    {
+      "id": "video_retreat_start",
+      "phase": "retreat",
+      "modality": "video",
+      "origin": "source_annotated",
+      "anchor": "start",
+      "sample": 52000,
+      "resolution_samples": 2000,
+      "confidence": 1
+    },
+    {
+      "id": "video_retreat_end",
+      "phase": "retreat",
+      "modality": "video",
+      "origin": "source_annotated",
+      "anchor": "end",
+      "sample": 70000,
+      "resolution_samples": 2000,
+      "confidence": 1
+    },
+    {
+      "id": "text_intent_sip",
+      "phase": "sip",
+      "modality": "text",
+      "origin": "intent",
+      "anchor": "none",
+      "sample": 0,
+      "resolution_samples": 0,
+      "confidence": 1
+    }
+  ]
+}
