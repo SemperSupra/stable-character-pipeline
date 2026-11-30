@@ -27,6 +27,12 @@ for obj in (jaw,lip):
  assert obj.vertex_groups.get("jaw") is not None
 assert upper.data.shape_keys is not None
 assert "Purse" in upper.data.shape_keys.key_blocks
+cupmesh=bpy.data.objects["R03_Cup"]
+assert cupmesh.type=="MESH" and len(cupmesh.data.vertices)==96
+assert bpy.data.objects.get("R03_CupHandle") is not None
+top_radii=[math.hypot(v.co.x,v.co.y) for v in cupmesh.data.vertices if abs(v.co.z-.145)<.0001]
+assert len(top_radii)==48 and min(top_radii)<.195 and max(top_radii)>.215
+
 mesh_count=sum(o.type=="MESH" for o in bpy.data.objects)
 assert mesh_count>=23,mesh_count
 
@@ -47,6 +53,17 @@ def observe(frame):
   "eye_R_iris_x":bpy.data.objects["R03_Iris_R"].location.x,
   "cup_x":cup.location.x
  }
+# Sample the actual evaluated lip geometry against the authored straw tip at frame 18.
+s.frame_set(18)
+lip_ob=bpy.data.objects["R03_UpperLip"]
+cup_assembly=bpy.data.objects["R03_CupAssembly"]
+tip=cup_assembly.matrix_world @ Vector((-.37,-.02,.29))
+lip_eval=lip_ob.evaluated_get(bpy.context.evaluated_depsgraph_get())
+lip_mesh=lip_eval.to_mesh()
+lip_tip_nearest_m=min(((lip_eval.matrix_world @ vertex.co)-tip).length for vertex in lip_mesh.vertices)
+lip_eval.to_mesh_clear()
+assert lip_tip_nearest_m<.06,("STRAW_TOO_FAR_FROM_LIP_PROXY",lip_tip_nearest_m)
+
 measure=[observe(f) for f in (1,18,26,34,48)]
 for entry in measure:
  assert all(math.isfinite(value) for key,value in entry.items() if key!="frame")
@@ -64,6 +81,9 @@ out={
  "frame_count":48,
  "rig_bone_count":len(rig.data.bones),
  "mesh_count":mesh_count,
+ "open_cup_rim_top_vertex_count":len(top_radii),
+ "open_cup_handle_present":True,
+ "straw_lip_nearest_proxy_vertex_m":lip_tip_nearest_m,
  "frame_measurements":measure,
  "anatomical_validity":"UNVERIFIED",
  "actual_swallow_or_liquid":"NONE",
