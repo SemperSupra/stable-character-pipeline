@@ -91,6 +91,8 @@ jobs:
         with:
           name: r03-native-fictional-blender-evidence
           path: native-r03-artifact
+      - name: Install independent FFprobe/FFmpeg on fresh critic runner
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Verify real H264 decode, unique pixels, animated GLB and source-clock provenance
         shell: bash
         run: |
