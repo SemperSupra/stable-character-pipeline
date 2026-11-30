@@ -1,0 +1,15 @@
+# R04 — actual source-original video → observable face/prop signals (inverse RDTE)
+
+**This workcell consumes genuine decoded H.264 pixels, not authored image/video annotations.** It does not know character rig/animation/morph controls or source trace during inference. The observation model is deliberately weak: fixed RGB/material thresholds and fixed front-camera regions for **one original stylized synthetic Blender scene**. It is not a trained VLM, generalizable human behavior recognition, tongue/jaw/teeth measurement, physiology, TTS or real human activity analysis.
+
+**Authority:** Stable Character private [Facial Performance #220](https://github.com/SemperSupra/stable-character-pipeline-private/issues/220); source [native R03 PR #784](https://github.com/SemperSupra/stable-character-pipeline/pull/784), source-only R02 #783, independent contact critic R03 #785. Preserve all R009, Audio Foundry, private character and release gates.
+
+Three-stage source separation in standard public $0 GitHub Actions:
+
+1. **Input stager:** download source-original native producer's exact public ephemeral artifact from [run #46361425841](https://github.com/SemperSupra/stable-character-pipeline/actions/runs/46361425841), verify original MP4 SHA256 `9caf86bd3bb358c8a8a0757da7199968c3fd530117ae7e2e48e8ab09f4c1f570`, then forward **only the MP4** to the inverse job. Source .blend, hidden rig trace and metadata remain outside the inverse job.
+2. **Inverse image/video observer:** actual ffprobe + complete RGB frame extraction, calibrated-to-original-frame chroma masks (prop movement toward image center, lip red-region change, iris occlusion), source-bound sample indices using exact 48k→24fps mapping, explicit source/unknown claims; reject frozen and black videos. Evidence-only output, NO semantic swallowing or contact truth.
+3. **Independent evaluator:** receive inference result and original authored source/rig trace on its own runner, never expose it upstream; check independent source hash, compare observed features against source controls with Pearson correlations, report detection scope, false-claim controls and hard-fail if the source trace and video disagree.
+
+The first input is intentionally the **development fixture**, already manually inspected; correlations are **not held-out generalization results**. All media/sources are original fictional; rights/privacy/source admission required for third-party real video. The source runner artifact expires in 2 days; durable source-generation instructions and private ZIP custody are tracked in DLE #220. No private Drive fetch or private tokens in public GHA. Once expired, rerun the pinned public original Blender producer and re-pin source-run/MP4 hash, never substitute an unreviewed sample.
+
+Human: compare actual MP4, frame observations and printed hypotheses. Automation: JSON/CLI and fail-closed tests. Agents: same evidence and SOURCE_ONLY/UNKNOWN/RED/limited PASS semantics. No browser/mobile accessibility admission yet. Separate heldout camera/character/prop and real-language audiovisual models are next qualification tiers.
