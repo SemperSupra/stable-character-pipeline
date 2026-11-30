@@ -1,0 +1,71 @@
+"""Fresh-process Blender rig/deformation/source-clock observer; separate from producer."""
+import argparse
+import json
+import math
+import sys
+from pathlib import Path
+import bpy
+from mathutils import Vector
+
+p=argparse.ArgumentParser()
+p.add_argument("--out",required=True,type=Path)
+a=p.parse_args(sys.argv[sys.argv.index("--")+1:])
+a.out.mkdir(parents=True,exist_ok=True)
+s=bpy.context.scene
+assert s.render.fps==24 and s.frame_end==48 and s.frame_start==1
+rig=bpy.data.objects["R03_FaceRig"]
+assert len(rig.data.bones)==1 and "jaw" in rig.pose.bones
+jaw=bpy.data.objects["R03_Jaw"]
+lip=bpy.data.objects["R03_LowerLip"]
+upper=bpy.data.objects["R03_UpperLip"]
+cup=bpy.data.objects["R03_CupAssembly"]
+for obj in (jaw,lip):
+ assert any(m.type=="ARMATURE" and m.object==rig for m in obj.modifiers)
+ assert obj.vertex_groups.get("jaw") is not None
+assert upper.data.shape_keys is not None
+assert "Purse" in upper.data.shape_keys.key_blocks
+mesh_count=sum(o.type=="MESH" for o in bpy.data.objects)
+assert mesh_count>=23,mesh_count
+
+def observe(frame):
+ s.frame_set(frame)
+ dep=bpy.context.evaluated_depsgraph_get()
+ evaluated=jaw.evaluated_get(dep)
+ mesh=evaluated.to_mesh()
+ positions=[evaluated.matrix_world @ v.co for v in mesh.vertices]
+ centroid=sum((p.z for p in positions))/len(positions)
+ evaluated.to_mesh_clear()
+ return {
+  "frame":frame,
+  "jaw_angle_rad":rig.pose.bones["jaw"].rotation_euler.x,
+  "jaw_evaluated_mean_z":centroid,
+  "purse":upper.data.shape_keys.key_blocks["Purse"].value,
+  "eyelid_L_z":bpy.data.objects["R03_Lid_L"].location.z,
+  "eye_R_iris_x":bpy.data.objects["R03_Iris_R"].location.x,
+  "cup_x":cup.location.x
+ }
+measure=[observe(f) for f in (1,18,26,34,48)]
+for entry in measure:
+ assert all(math.isfinite(value) for key,value in entry.items() if key!="frame")
+baseline,seal,swallow,retreat,final=measure
+assert baseline["jaw_angle_rad"]>seal["jaw_angle_rad"]+.05
+assert seal["purse"]>baseline["purse"]+.6
+assert swallow["eyelid_L_z"]<baseline["eyelid_L_z"]-.05
+assert seal["cup_x"]<baseline["cup_x"]-.3
+assert abs(final["cup_x"]-baseline["cup_x"])<.04
+assert abs(baseline["jaw_evaluated_mean_z"]-seal["jaw_evaluated_mean_z"])>.002
+assert abs(baseline["eye_R_iris_x"]-seal["eye_R_iris_x"])>.01
+out={
+ "schema":"scp.r03.independent_native_readback.v1",
+ "status":"MECHANICAL_PROXY_ONLY",
+ "frame_count":48,
+ "rig_bone_count":len(rig.data.bones),
+ "mesh_count":mesh_count,
+ "frame_measurements":measure,
+ "anatomical_validity":"UNVERIFIED",
+ "actual_swallow_or_liquid":"NONE",
+ "physics_contact":"UNVERIFIED",
+ "camera_render":"SEPARATE_OBSERVER_REQUIRED"
+}
+(a.out/"native_readback.json").write_text(json.dumps(out,indent=2)+"\n")
+print("R03_NATIVE_RIG_READBACK_PASS",len(measure),mesh_count)
