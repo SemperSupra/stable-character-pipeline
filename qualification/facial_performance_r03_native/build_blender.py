@@ -100,8 +100,31 @@ tongue=sphere("R03_Tongue",(0,-.47,1.25),(.135,.08,.035),lips)
 
 prop=bpy.data.objects.new("R03_CupAssembly",None)
 bpy.context.collection.objects.link(prop)
-cup=sphere("R03_Cup",(0,0,-.05),(.24,.22,.27),cupmat)
-cup.parent=prop
+# Real open-rim mesh cup, not the prior solid ellipsoid (visual-QA first RED).
+def hollow_cup(name,mat,parent,sides=24):
+ rings=[(.165,-.155),(.218,.145),(.190,.145),(.145,-.105)]
+ vertices=[(math.cos(2*math.pi*i/sides)*r, math.sin(2*math.pi*i/sides)*r,z)
+           for r,z in rings for i in range(sides)]
+ faces=[]
+ for level in range(3):
+  for i in range(sides):
+   j=(i+1)%sides
+   faces.append((level*sides+i,level*sides+j,(level+1)*sides+j,(level+1)*sides+i))
+ faces.append(tuple(reversed(tuple(range(sides)))))
+ faces.append(tuple(range(3*sides,4*sides)))
+ mesh=bpy.data.meshes.new(name+"_OpenShell")
+ mesh.from_pydata(vertices,[],faces);mesh.update()
+ mesh.materials.append(mat)
+ obj=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(obj)
+ obj.parent=parent
+ assert len(obj.data.vertices)==4*sides and len(obj.data.polygons)>=3*sides
+ return obj
+cup=hollow_cup("R03_Cup",cupmat,prop)
+bpy.ops.mesh.primitive_torus_add(major_segments=24,minor_segments=8,
+                               major_radius=.12,minor_radius=.027,
+                               location=(.232,0,-.005),rotation=(math.pi/2,0,0))
+handle=bpy.context.object;handle.name="R03_CupHandle"
+handle.data.materials.append(cupmat);handle.parent=prop
 def cylinder(name,start,end,radius,mat,parent):
  a,b=Vector(start),Vector(end);delta=b-a
  bpy.ops.mesh.primitive_cylinder_add(vertices=12,radius=radius,depth=delta.length,location=(a+b)/2)
@@ -109,7 +132,7 @@ def cylinder(name,start,end,radius,mat,parent):
  o.data.materials.append(mat)
  o.parent=parent
  return o
-cylinder("R03_Straw",(0,-.02,.07),(-.36,-.02,.23),.016,strawmat,prop)
+cylinder("R03_Straw",(0,-.02,-.075),(-.37,-.02,.29),.016,strawmat,prop)
 
 def camera(name,where):
  bpy.ops.object.camera_add(location=where)
@@ -149,7 +172,7 @@ for f in range(1,49):
   iris=bpy.data.objects["R03_Iris_"+tag]
   iris.location.x=(-.26 if tag=="L" else .26)+.026*propv
   iris.keyframe_insert(data_path="location",frame=f)
- prop.location=(.97-.59*propv,-.75,1.055+.02*propv)
+ prop.location=(.97-.59*propv,-.76+.175*propv,1.055+.02*propv)
  prop.keyframe_insert(data_path="location",frame=f)
  tongue.location.y=-.47-.025*env(sample,38000,55000,5000)
  tongue.keyframe_insert(data_path="location",frame=f)
@@ -177,7 +200,7 @@ manifest={
  "source_fixture_sha256":hashlib.sha256(data).hexdigest(),
  "source_event_descriptor_sha256":fixture["source_sha256"],
  "source_video_audio_media_present":False,
- "description":"Stylized armature jaw, lip purse shape key, eyelids, brows, pupil proxy, tongue proxy, cup/straw; no validated morphology, speech, sipping, swallowing, physical contact or learning.",
+ "description":"Stylized armature jaw, lip purse shape key, eyelids, brows, pupil proxy, tongue proxy, visibly hollow cup/handle/straw contact-approach proxy; no validated morphology, speech, sipping, swallowing, airtight seal, physical contact or learning.",
  "frames":48,"fps_num":24,"fps_den":1,"audio_hz":48000,
  "actor":fixture["actor"],"activity":fixture["activity"],
  "rig_bones":len(rig.data.bones),
