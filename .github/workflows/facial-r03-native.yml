@@ -1,0 +1,107 @@
+name: Facial R03 source-original native Blender and independent multiview
+on:
+  pull_request:
+    paths:
+      - 'qualification/facial_performance_r03_native/**'
+      - '.github/workflows/facial-r03-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: facial-r03-native-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-producer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: '97a508959999624367a14162834d3ab8773c701a'
+          path: 'pinned-r02'
+      - name: Verify R02 source annotation and tool preconditions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,hashlib
+          p='pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json'
+          d=json.load(open(p))
+          assert d['rights']=='ORIGINAL_SELF_AUTHORED_PUBLIC_SYNTHETIC'
+          assert d['source_sha256']==hashlib.sha256(b'fictional-straw-sip-annotated-event-script-v1\n').hexdigest()
+          assert d['audio_hz']==48000 and d['duration_samples']==96000
+          print('R03_PINNED_R02_SOURCE_OK')
+          PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install exact-version headless Blender Python runtime from PyPI
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/facial-r03" "$RUNNER_TEMP/bpy-wheels"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb ffmpeg libegl1 libgl1 libopengl0 libglx-mesa0 libosmesa6
+          python3 -m pip download --disable-pip-version-check --no-deps --only-binary=:all: --dest "$RUNNER_TEMP/bpy-wheels" 'bpy==4.5.0'
+          test "$(find "$RUNNER_TEMP/bpy-wheels" -name 'bpy-4.5.0*.whl' | wc -l)" -eq 1
+          sha256sum "$RUNNER_TEMP/bpy-wheels"/bpy-4.5.0*.whl > "$RUNNER_TEMP/facial-r03/bpy_wheel_sha256.txt"
+          printf '%s  %s\n' '666c9355869eb7025a3f771339f7871f55430ce89491a505d48dc96477430a8c' "$(find "$RUNNER_TEMP/bpy-wheels" -name 'bpy-4.5.0*.whl' | head -1)" | sha256sum --check
+          python3 -m pip install --disable-pip-version-check --no-cache-dir "$RUNNER_TEMP"/bpy-wheels/bpy-4.5.0*.whl
+          xvfb-run -a python3 -c 'import bpy; print("BLENDER_PYPI_RUNTIME",bpy.app.version_string); assert bpy.app.version[:3]==(4,5,0)'
+          echo 'PIP_BPY_4.5.0_RESEARCH_FALLBACK_AFTER_OFFICIAL_5.2.4_HTTP403' > "$RUNNER_TEMP/facial-r03/native_runtime_selection.txt"
+      - name: Produce real editable face scene, GLB, 48 native frames and multiview
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/build_blender.py -- --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$RUNNER_TEMP/facial-r03"
+          ffmpeg -nostdin -y -v error -framerate 24 -start_number 1 -i "$RUNNER_TEMP/facial-r03/frames/frame_%03d.png" -frames:v 48 -c:v libx264 -crf 27 -preset veryfast -pix_fmt yuv420p "$RUNNER_TEMP/facial-r03/face_proxy_48f.mp4"
+      - name: Cold native readback of actual skinned jaw, keyed lips, lids, gaze and prop
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/readback_blender.py -- --blend "$RUNNER_TEMP/facial-r03/synthetic_face_r03.blend" --out "$RUNNER_TEMP/facial-r03"
+      - name: Save source-original short-lived native evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: r03-native-fictional-blender-evidence
+          path: ${{ runner.temp }}/facial-r03/
+          retention-days: 2
+          if-no-files-found: warn
+  independent-media-observer:
+    needs: native-producer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: '97a508959999624367a14162834d3ab8773c701a'
+          path: pinned-r02
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: r03-native-fictional-blender-evidence
+          path: native-r03-artifact
+      - name: Install independent FFprobe/FFmpeg on fresh critic runner
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Verify real H264 decode, unique pixels, animated GLB and source-clock provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 qualification/facial_performance_r03_native/observe_media.py native-r03-artifact pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          sha256sum native-r03-artifact/independent_multiview_observer.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r03-independent-native-observer
+          path: native-r03-artifact/independent_multiview_observer.json
+          retention-days: 2
