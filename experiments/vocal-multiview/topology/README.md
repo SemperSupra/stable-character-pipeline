@@ -2,7 +2,7 @@
 
 This is an independent **public synthetic** topology and projection contract stacked on R06, not an anatomical dataset, biological simulator, source synthesis replacement or clinical/physical validation.
 
-Use `node --test experiments/vocal-multiview/topology/graph.test.mjs`.
+Use `node --test experiments/vocal-multiview/topology/graph.test.mjs` and `node experiments/vocal-multiview/topology/run.mjs` for seven original machine-readable graph/view demonstration receipts. `real_audio_available` is intentionally false: there is no new real species vocal synthesis here.
 
 A mechanism graph has typed drivers, one or more independently addressable exciters, couplers and radiators. The only allowed initial causal edges are `driver -> exciter -> coupler -> radiator`; this intentionally excludes many plausible feedback loops, which require a separately versioned dynamic solver. The seven examples are **illustrative hypotheses**, not faithful species characterizations. `validation` rejects incomplete source paths, inconsistent family/organ/medium tags, wrong R06 frame rate or duration, and unknown/unsafe provenance, roles or purported calibrated solvers.
 
