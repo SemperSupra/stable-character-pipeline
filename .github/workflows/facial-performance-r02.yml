@@ -1,0 +1,47 @@
+name: Facial Performance R02 public-original multimodal evidence
+on:
+  pull_request:
+    paths:
+      - 'qualification/facial_performance_r02/**'
+      - '.github/workflows/facial-performance-r02.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: facial-r02-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-go:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: '1.23.2'
+      - run: go test -race -count=1 ./... && go vet ./...
+        working-directory: qualification/facial_performance_r02
+  independent-python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: '1.23.2'
+      - shell: bash
+        working-directory: qualification/facial_performance_r02
+        run: |
+          set -euo pipefail
+          go run . -in straw_sip.synthetic.json -out /tmp/face-r02-receipt.json
+          python3 observer.py straw_sip.synthetic.json /tmp/face-r02-receipt.json
+          sha256sum /tmp/face-r02-receipt.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: source-only-face-r02-receipt
+          path: /tmp/face-r02-receipt.json
+          retention-days: 2
