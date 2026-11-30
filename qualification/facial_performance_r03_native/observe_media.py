@@ -63,6 +63,10 @@ native=json.loads((out/"native_readback.json").read_text())
 assert native["status"]=="MECHANICAL_PROXY_ONLY"
 assert native["anatomical_validity"]=="UNVERIFIED"
 assert native["rig_bone_count"]==1
+assert native["open_cup_rim_top_vertex_count"]==48
+assert native["open_cup_handle_present"] is True
+assert 0<=native["straw_lip_nearest_proxy_vertex_m"]<.06
+assert m["mesh_objects"]>=24
 result={
  "schema":"scp.r03.independent_multiview_media_observer.v1",
  "status":"NATIVE_SOURCE_ONLY_MECHANICAL_PASS",
