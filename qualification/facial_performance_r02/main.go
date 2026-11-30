@@ -89,7 +89,39 @@ func validate(p Packet) error {
  }
  return nil
 }
+// rejectDuplicateKeys prevents later JSON properties from shadowing provenance.
+func rejectDuplicateKeys(data []byte) error {
+ if len(data)>1024*1024 {return errors.New("INPUT_SIZE_BUDGET")}
+ d:=json.NewDecoder(strings.NewReader(string(data)))
+ var readValue func(int)error
+ readValue=func(depth int)error{
+  if depth>64 {return errors.New("JSON_DEPTH_BUDGET")}
+  token,err:=d.Token();if err!=nil {return err}
+  delim,ok:=token.(json.Delim);if !ok {return nil}
+  switch delim {
+  case '{':
+   keys:=map[string]bool{}
+   for d.More() {
+    t,err:=d.Token();if err!=nil {return err}
+    key,ok:=t.(string);if !ok {return errors.New("JSON_OBJECT_KEY")}
+    if keys[key] {return errors.New("DUPLICATE_JSON_KEY")}
+    keys[key]=true
+    if err:=readValue(depth+1);err!=nil {return err}
+   }
+   _,err:=d.Token();return err
+  case '[':
+   for d.More() {if err:=readValue(depth+1);err!=nil {return err}}
+   _,err:=d.Token();return err
+  default:return errors.New("JSON_DELIMITER")
+  }
+ }
+ if err:=readValue(0);err!=nil {return err}
+ if _,err:=d.Token();err!=io.EOF {return errors.New("TRAILING_JSON")}
+ return nil
+}
+
 func parse(data []byte)(Packet,error){
+ if err:=rejectDuplicateKeys(data);err!=nil {return Packet{},err}
  var p Packet
  d:=json.NewDecoder(strings.NewReader(string(data)));d.DisallowUnknownFields()
  if err:=d.Decode(&p);err!=nil {return p,err}
@@ -127,6 +159,18 @@ func reconstruct(p Packet,raw []byte)Report{
    }
   }
   sort.Strings(ids)
+  for _,signals:=range [][]Observation{directStart,directEnd} {
+   for i:=0;i<len(signals);i++ {
+    for j:=i+1;j<len(signals);j++ {
+     a,b:=signals[i],signals[j]
+     delta:=a.Sample-b.Sample;if delta<0 {delta=-delta}
+     if delta>a.ResolutionSamples+b.ResolutionSamples {
+      out.Findings=append(out.Findings,Finding{ph.ID,"DIRECT_BOUNDARY_DISAGREEMENT","HARD_RED","REANNOTATE_WITH_INDEPENDENT_CROSS_VIEW_EVIDENCE"})
+      anyHard=true
+     }
+    }
+   }
+  }
   e:=Estimate{Phase:ph.ID,Status:"UNKNOWN",EvidenceIDs:ids}
   if len(directStart)>0&&len(directEnd)>0 {e.Start=pick(directStart);e.End=pick(directEnd);e.Status="SOURCE_ANNOTATED"} else if len(allStart)>0&&len(allEnd)>0 {e.Start=pick(allStart);e.End=pick(allEnd);e.Status="INFERRED_OR_PARTIAL"}
   if e.Start==nil||e.End==nil {out.Findings=append(out.Findings,Finding{ph.ID,"MISSING_BOUNDARY","UNKNOWN","ACQUIRE_INDEPENDENT_TIMED_EVIDENCE"})} else {
