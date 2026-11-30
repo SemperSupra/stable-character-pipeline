@@ -50,7 +50,19 @@ def measure_frames(rgb):
 def infer(rgb,source_sha):
  m=measure_frames(rgb)
  distinct=len(set(hashlib.sha256(rgb[i*FRAME_BYTES:(i+1)*FRAME_BYTES]).digest() for i in range(FRAMES)))
- sufficient=distinct>=12 and all(a["cup_color_pixel_count"]>400 and a["cup_color_centroid_x_px"] is not None for a in m)
+ # R04 is a *fixed original synthetic straw-sip camera/color profile* only.
+ # Unique frame hashes can be manufactured by background flicker: demand
+ # independent visible temporal signal in prop, lips, AND eyelid/iris channels.
+ # These predeclared pixel thresholds are not generic real-human anatomy bounds.
+ source_visible=distinct>=12 and all(a["cup_color_pixel_count"]>400 and a["cup_color_centroid_x_px"] is not None for a in m)
+ if source_visible:
+  cup_motion=max(a["cup_color_centroid_x_px"] for a in m)-min(a["cup_color_centroid_x_px"] for a in m)
+  lip_change=max(a["lip_red_pixel_count"] for a in m)-min(a["lip_red_pixel_count"] for a in m)
+  eye_change=max(a["eye_blue_pixel_count"] for a in m)-min(a["eye_blue_pixel_count"] for a in m)
+  visible_motion=(cup_motion>=15 and lip_change>=50 and eye_change>=25)
+ else:
+  visible_motion=False
+ sufficient=source_visible and visible_motion
  if not sufficient:
   return {"schema":"scp.r04.original_video_image_observation.v0","status":"ABSTAIN_INSUFFICIENT_PIXEL_EVIDENCE",
           "source_video_sha256":source_sha,"frame_count":FRAMES,"distinct_frames":distinct,
