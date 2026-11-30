@@ -90,3 +90,22 @@ func TestModelOutputIsTypedNotVerifiableBiology(t *testing.T){
  p,raw:=example(t);r:=reconstruct(p,raw);b,_:=json.Marshal(r)
  if reflect.DeepEqual(r.PhaseEstimates,nil)||strings.Contains(string(b),"ANATOMICALLY_VALID")||strings.Contains(string(b),"ACCEPTED") {t.Fatal("unearned acceptance")}
 }
+
+
+func TestDuplicateJSONKeysRejected(t *testing.T) {
+ _,raw:=example(t)
+ mutated:=bytes.Replace(raw,[]byte("\"rights\":"),[]byte("\"rights\": \"PRIVATE\", \"rights\":"),1)
+ if _,err:=parse(mutated);err==nil || !strings.Contains(err.Error(),"DUPLICATE_JSON_KEY") {t.Fatalf("duplicate rights key accepted: %v",err)}
+}
+func TestContradictorySourceAnnotationsAreHardRed(t *testing.T) {
+ p,raw:=example(t)
+ p.Observations=append(p.Observations,Observation{ID:"other_video_lip_start",Phase:"lip_seal",Modality:"video",Origin:"source_annotated",Anchor:"start",Sample:31000,ResolutionSamples:2000,Confidence:1})
+ r:=reconstruct(p,raw)
+ if r.Verdict!="HARD_RED" {t.Fatal("incompatible source camera timing silently fused")}
+ found:=false;for _,f:=range r.Findings {if f.Code=="DIRECT_BOUNDARY_DISAGREEMENT" {found=true}}
+ if !found {t.Fatal("missing disagreement evidence")}
+}
+func TestExcessiveNestedSourceIsRejected(t *testing.T) {
+ v:=[]byte("0");for i:=0;i<66;i++ {v=append(append([]byte("["),v...),']')}
+ if _,err:=parse(v);err==nil {t.Fatal("source recursion unbounded")}
+}
