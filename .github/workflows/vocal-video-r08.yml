@@ -1,0 +1,92 @@
+name: Vocal R08-C real 3x audiovisual Chrome and FFmpeg production qualification
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/browserqa/qualify.mjs'
+      - 'experiments/vocal-multiview/demo/**'
+      - '.github/workflows/vocal-video-r08.yml'
+permissions:
+  contents: read
+jobs:
+  render-synthetic-audiovisual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read-only actual PR test-merge
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Free public Ubuntu FFmpeg preflight and bounded native install
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            echo 'Native FFmpeg/ffprobe not preinstalled; install free Ubuntu ffmpeg package on ephemeral public runner'
+            sudo apt-get -qq update
+            sudo DEBIAN_FRONTEND=noninteractive apt-get -y -q install --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg
+          command -v ffprobe
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
+      - name: Generate real source 48k WAVs and capture 180 actual Chrome frames
+        shell: bash
+        run: |
+          set -euo pipefail
+          chrome_bin="$(command -v google-chrome || command -v chromium || true)"
+          [[ -n "$chrome_bin" ]] || { echo 'native Chrome absent'; exit 1; }
+          command -v ffmpeg
+          command -v ffprobe
+          node experiments/vocal-multiview/tools/make-fixtures.mjs "$RUNNER_TEMP/r08-wavs"
+          CHROME_BIN="$chrome_bin" VOCAL_CAPTURE_MODES=human,avian,alien \
+            VOCAL_CAPTURE_DIR="$RUNNER_TEMP/r08-frames" \
+            node experiments/vocal-multiview/browserqa/qualify.mjs > "$RUNNER_TEMP/r08-capture-receipt.json"
+          python3 - "$RUNNER_TEMP/r08-capture-receipt.json" "$RUNNER_TEMP/r08-frames" <<'PY'
+          import json,sys,glob,os,hashlib
+          r=json.load(open(sys.argv[1],encoding='utf8'))
+          assert r['status']=='PASS_ACTUAL_CHROME_RASTER_ONLY'
+          assert r['source_route']=='HTTP_E2E_ORIGINAL_MODULE'
+          assert len(r['synchronized_captures'])==3
+          assert [x['mode'] for x in r['synchronized_captures']]==['human','avian','alien']
+          for x in r['synchronized_captures']:
+             assert (x['output_frames'],x['frames_per_second'],x['source_rate_hz'],x['samples_per_frame'],x['last_frame_sample_index'])==(60,20,48000,2400,141600)
+             frames=sorted(glob.glob(os.path.join(sys.argv[2],x['mode'],'frame-*.png')))
+             assert len(frames)==60
+             assert hashlib.sha256(open(frames[0],'rb').read()).hexdigest()==x['first_frame_sha256']
+             assert hashlib.sha256(open(frames[-1],'rb').read()).hexdigest()==x['last_frame_sha256']
+          print('PASS 3 x 60 real HTTP/ESM Chrome screenshots / exact 2,400-sample frame step; not anatomical proof')
+          PY
+      - name: FFmpeg real audiovisual tracks and independent ffprobe/native decoding
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mode in human avian alien; do
+            ffmpeg -nostdin -hide_banner -loglevel error -y \
+              -framerate 20 -i "$RUNNER_TEMP/r08-frames/$mode/frame-%04d.png" \
+              -i "$RUNNER_TEMP/r08-wavs/$mode.wav" -map 0:v:0 -map 1:a:0 \
+              -c:v libx264 -preset veryfast -crf 25 -pix_fmt yuv420p \
+              -c:a aac -b:a 96k -t 3 -movflags +faststart -shortest "$RUNNER_TEMP/$mode.mp4"
+            ffprobe -v error -count_frames -of json -show_entries \
+              stream=codec_type,codec_name,nb_read_frames,sample_rate,width,height,r_frame_rate,start_time,duration \
+              "$RUNNER_TEMP/$mode.mp4" > "$RUNNER_TEMP/$mode.probe.json"
+            ffmpeg -v error -xerror -i "$RUNNER_TEMP/$mode.mp4" -f null -
+          done
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import sys,json,os,hashlib,wave
+          d=sys.argv[1]
+          digests=[]
+          for mode in ('human','avian','alien'):
+             p=os.path.join(d,mode+'.probe.json')
+             streams=json.load(open(p))['streams'];video=next(x for x in streams if x['codec_type']=='video');audio=next(x for x in streams if x['codec_type']=='audio')
+             assert (video['codec_name'],video['r_frame_rate'],int(video['nb_read_frames']),int(video['width']),int(video['height']))==('h264','20/1',60,1280,900),(mode,video)
+             assert audio['codec_name']=='aac' and audio['sample_rate']=='48000',(mode,audio)
+             assert abs(float(video.get('start_time',0))-float(audio.get('start_time',0)))<=0.06,(mode,streams)
+             assert 2.85<=float(video.get('duration',3))<=3.1,(mode,video)
+             with wave.open(os.path.join(d,'r08-wavs',mode+'.wav'),'rb') as f:assert (f.getframerate(),f.getnframes(),f.getnchannels(),f.getsampwidth())==(48000,144000,1,2)
+             h=hashlib.sha256(open(os.path.join(d,mode+'.mp4'),'rb').read()).hexdigest();digests.append(h)
+             print(mode,'real 60f H264+48k AAC 3sec SHA',h)
+          assert len(set(digests))==3
+          print('PASS 3 real playable preview MP4s; images and audio verified independently; no binary publication or GPU/speech acceptance')
+          PY
+      - name: Unchanged original R06 source tests
+        run: node --test experiments/vocal-multiview/core.test.mjs
