@@ -1,0 +1,92 @@
+name: Facial R05 original real 48k PCM audio and independent hidden truth
+on:
+  pull_request:
+    paths:
+      - 'qualification/facial_performance_r05_audio/**'
+      - '.github/workflows/facial-r05-audio-real-pcm.yml'
+permissions:
+  contents: read
+concurrency:
+  group: facial-r05-audio-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  original-pcm-producer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.2'}
+      - name: Go race/vet and exact original 48k PCM producer
+        shell: bash
+        working-directory: qualification/facial_performance_r05_audio
+        run: |
+          set -euo pipefail
+          go test -race -count=1 ./...
+          go vet ./...
+          go run . -out "$RUNNER_TEMP/r05-original"
+          sha256sum "$RUNNER_TEMP/r05-original/fictional_events.wav" "$RUNNER_TEMP/r05-original/source_truth.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r05-actual-original-audio-only
+          path: ${{ runner.temp }}/r05-original/fictional_events.wav
+          retention-days: 2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r05-original-hidden-source-truth
+          path: ${{ runner.temp }}/r05-original/source_truth.json
+          retention-days: 2
+  source-blind-audio-observer:
+    needs: original-pcm-producer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r05-actual-original-audio-only
+          path: source-audio-only
+      - name: Independent Python PCM negative tests and actual waveform events
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd qualification/facial_performance_r05_audio && python3 -m unittest -v test_observer.py)
+          python3 qualification/facial_performance_r05_audio/observe_audio.py --wav source-audio-only/fictional_events.wav --out r05-acoustic-observations.json
+          sha256sum r05-acoustic-observations.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r05-source-blind-acoustic-observations
+          path: r05-acoustic-observations.json
+          retention-days: 2
+  independent-audio-truth-critic:
+    needs: source-blind-audio-observer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r05-actual-original-audio-only
+          path: source-audio
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r05-original-hidden-source-truth
+          path: withheld-source-truth
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r05-source-blind-acoustic-observations
+          path: inferred-events
+      - name: Independent source/PCM sample clock timing critic
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 qualification/facial_performance_r05_audio/evaluate_audio.py --wav source-audio/fictional_events.wav --observations inferred-events/r05-acoustic-observations.json --truth withheld-source-truth/source_truth.json --out r05-independent-critic.json
+          sha256sum r05-independent-critic.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r05-independent-acoustic-source-critic
+          path: r05-independent-critic.json
+          retention-days: 2
