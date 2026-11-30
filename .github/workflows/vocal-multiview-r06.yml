@@ -1,0 +1,40 @@
+name: Vocal multiview R06 independent synthetic qualification
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/**'
+      - '.github/workflows/vocal-multiview-r06.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Node deterministic audio, state and negative controls
+        run: node --test experiments/vocal-multiview/core.test.mjs
+      - name: Actual synthetic WAV production and independent Python WAV/JSON verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/vocal-multiview"
+          node experiments/vocal-multiview/tools/make-fixtures.mjs "$out"
+          python3 - "$out" <<'PY'
+          import json,os,sys,wave,hashlib
+          root=sys.argv[1]
+          digests=[]
+          for mode in ('human','avian','alien'):
+              name=os.path.join(root,mode+'.wav')
+              with wave.open(name,'rb') as f:
+                  assert (f.getnchannels(),f.getsampwidth(),f.getframerate(),f.getnframes()) == (1,2,48000,144000)
+                  samples=f.readframes(144000)
+                  assert any(samples) and len(samples)==288000
+              with open(os.path.join(root,mode+'.trace.json'),encoding='utf8') as f: t=json.load(f)
+              assert t['schema']=='vocal_visual_trace.v0' and len(t['frames'])==601
+              assert t['frames'][0]['sample_index']==0 and t['frames'][-1]['sample_index']==144000
+              assert all(f['epistemic_status']=='illustrative_proxy_not_anatomical_measurement' for f in t['frames'])
+              digest=hashlib.sha256(open(name,'rb').read()).hexdigest();digests.append(digest)
+              print(f'{mode} WAV verified: {digest} 144000 samples @ 48000 Hz; 601 trace frames')
+          assert len(set(digests))==3
+          PY
