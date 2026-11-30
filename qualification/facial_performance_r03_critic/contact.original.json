@@ -1,0 +1,97 @@
+{
+  "schema": "scp.synthetic_face_contact_probe.v0",
+  "rights": "ORIGINAL_SELF_AUTHORED_PUBLIC_SYNTHETIC",
+  "source_sha256": "20a127ca2260106e915be5ded843d3ebadb949dafc20d5fda1f2bb0740a2c32e",
+  "clock_hz": 48000,
+  "duration_samples": 96000,
+  "probes": [
+    {
+      "id": "straw_gap",
+      "activity": "straw_sip",
+      "part_a": "lip_proxy",
+      "part_b": "straw_tip_proxy",
+      "source": "reference_geometry",
+      "mode": "touch",
+      "sample": 30000,
+      "a": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "b": {
+        "x": 0.03,
+        "y": 0,
+        "z": 0
+      },
+      "radius_a_m": 0.01,
+      "radius_b_m": 0.005,
+      "tolerance_m": 0.002
+    },
+    {
+      "id": "shave_tangent",
+      "activity": "shaving",
+      "part_a": "cheek_proxy",
+      "part_b": "razor_proxy",
+      "source": "reference_geometry",
+      "mode": "touch",
+      "sample": 10000,
+      "a": {
+        "x": 0.1,
+        "y": 0.1,
+        "z": 0
+      },
+      "b": {
+        "x": 0.115,
+        "y": 0.1,
+        "z": 0
+      },
+      "radius_a_m": 0.01,
+      "radius_b_m": 0.005,
+      "tolerance_m": 0.002
+    },
+    {
+      "id": "tongue_tooth_clearance",
+      "activity": "speech",
+      "part_a": "tongue_proxy",
+      "part_b": "tooth_proxy",
+      "source": "reference_geometry",
+      "mode": "avoid",
+      "sample": 42000,
+      "a": {
+        "x": 0,
+        "y": 0.1,
+        "z": 0
+      },
+      "b": {
+        "x": 0,
+        "y": 0.135,
+        "z": 0
+      },
+      "radius_a_m": 0.01,
+      "radius_b_m": 0.01,
+      "tolerance_m": 0.002
+    },
+    {
+      "id": "kiss_tangent",
+      "activity": "kissing",
+      "part_a": "lip_a_proxy",
+      "part_b": "lip_b_proxy",
+      "source": "reference_geometry",
+      "mode": "touch",
+      "sample": 52000,
+      "a": {
+        "x": 0,
+        "y": 0.2,
+        "z": 0
+      },
+      "b": {
+        "x": 0.0305,
+        "y": 0.2,
+        "z": 0
+      },
+      "radius_a_m": 0.015,
+      "radius_b_m": 0.015,
+      "tolerance_m": 0.002
+    }
+  ]
+}
