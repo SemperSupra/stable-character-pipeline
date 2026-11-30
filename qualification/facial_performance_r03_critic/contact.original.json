@@ -1,7 +1,7 @@
 {
   "schema": "scp.synthetic_face_contact_probe.v0",
   "rights": "ORIGINAL_SELF_AUTHORED_PUBLIC_SYNTHETIC",
-  "source_sha256": "c1e81a4026e65f0d0a1b74bc3f4320be877009438df1ad2dcd2c1af4a8945163",
+  "source_sha256": "20a127ca2260106e915be5ded843d3ebadb949dafc20d5fda1f2bb0740a2c32e",
   "clock_hz": 48000,
   "duration_samples": 96000,
   "probes": [
