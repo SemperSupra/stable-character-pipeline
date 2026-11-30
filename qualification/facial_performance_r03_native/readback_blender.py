@@ -9,8 +9,11 @@ from mathutils import Vector
 
 p=argparse.ArgumentParser()
 p.add_argument("--out",required=True,type=Path)
+p.add_argument("--blend",required=True,type=Path)
 a=p.parse_args(sys.argv[sys.argv.index("--")+1:])
 a.out.mkdir(parents=True,exist_ok=True)
+assert a.blend.is_file()
+bpy.ops.wm.open_mainfile(filepath=str(a.blend),load_ui=False)
 s=bpy.context.scene
 assert s.render.fps==24 and s.frame_end==48 and s.frame_start==1
 rig=bpy.data.objects["R03_FaceRig"]
