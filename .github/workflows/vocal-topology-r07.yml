@@ -1,0 +1,18 @@
+name: Vocal R07-A synthetic mechanism topology
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/topology/**'
+      - '.github/workflows/vocal-topology-r07.yml'
+permissions:
+  contents: read
+jobs:
+  source-neutral:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Independent mechanism graph and visualization-projection tests
+        run: node --test experiments/vocal-multiview/topology/graph.test.mjs
+      - name: Preexisting R06 sample-clock tests are unchanged
+        run: node --test experiments/vocal-multiview/core.test.mjs
