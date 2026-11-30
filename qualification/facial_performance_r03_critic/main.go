@@ -63,9 +63,42 @@ func validate(p Packet)error{
  }
  return nil
 }
+// uniqueJSONKeys is a source-safety guard; Go's decoder otherwise allows
+// later duplicate keys to shadow rights/clock/contact annotations.
+func uniqueJSONKeys(raw []byte) error {
+ d:=json.NewDecoder(strings.NewReader(string(raw)))
+ var walk func(int)error
+ walk=func(depth int)error {
+  if depth>64 {return errors.New("JSON_NESTING_BUDGET")}
+  t,e:=d.Token();if e!=nil{return e}
+  delimiter,ok:=t.(json.Delim)
+  if !ok{return nil}
+  switch delimiter {
+  case '{':
+   seen:=map[string]bool{}
+   for d.More(){
+    k,e:=d.Token();if e!=nil{return e}
+    key,ok:=k.(string);if !ok {return errors.New("BAD_JSON_OBJECT_KEY")}
+    if seen[key] {return errors.New("DUPLICATE_JSON_KEY")}
+    seen[key]=true
+    if e=walk(depth+1);e!=nil{return e}
+   }
+   _,e=d.Token();return e
+  case '[':
+   for d.More(){if e:=walk(depth+1);e!=nil{return e}}
+   _,e:=d.Token();return e
+  default:return errors.New("BAD_JSON_DELIMITER")
+  }
+ }
+ if e:=walk(0);e!=nil {return e}
+ if _,e:=d.Token();e!=io.EOF{return errors.New("TRAILING_JSON")}
+ return nil
+}
+
 func parse(raw []byte)(Packet,error){
  var p Packet
  if len(raw)>1024*1024 {return p,errors.New("INPUT_TOO_LARGE")}
+ if e:=uniqueJSONKeys(raw);e!=nil{return p,e}
  dec:=json.NewDecoder(strings.NewReader(string(raw)));dec.DisallowUnknownFields()
  if e:=dec.Decode(&p);e!=nil{return p,e}
  var v any;if e:=dec.Decode(&v);e!=io.EOF{return p,errors.New("TRAILING_JSON")}
