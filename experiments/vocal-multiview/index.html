@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vocal System Multiview — Synthetic Research Prototype</title>
+<style>
+:root{color-scheme:light dark;font-family:system-ui,sans-serif}*{box-sizing:border-box}body{max-width:1240px;margin:0 auto;padding:20px;background:Canvas;color:CanvasText}h1{font-size:1.5rem;margin:0 0 8px}h2{font-size:1.05rem}p,small{line-height:1.5}.warning{border:2px solid #ad783a;padding:12px;border-radius:8px;margin:14px 0}.toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:16px 0}label{display:flex;gap:8px;align-items:center}select,button,input{font:inherit}button,select{padding:8px;border-radius:6px}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #168cc4;outline-offset:2px}.views{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}.view{border:1px solid #939393;border-radius:10px;padding:10px;min-width:0}.view canvas{display:block;width:100%;height:auto;aspect-ratio:1.5;background:#101a26;border-radius:6px}.view p{font-size:.85rem}.controls{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:12px}.timeline{width:min(100%,600px)}.readout{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.muted{opacity:.8}footer{margin-top:20px;border-top:1px solid #888;padding-top:12px;font-size:.9rem}code{font-size:.9em}#fallback{color:#aa5e3a}#play[aria-pressed=true]{font-weight:700}@media(max-width:480px){body{padding:12px}.toolbar{align-items:stretch}}
+</style></head><body>
+<h1>Vocal System Multiview <small>— R06 synthetic proxy</small></h1>
+<div class="warning" role="note"><strong>Research-only / illustrative.</strong> All three views share a deterministic state trace and sample clock. The shapes are invented tubes, not measured human, bird, or alien anatomy. The audio is an additive synthesizer, NOT acoustic-tract, fluid/structure, or biomechanical simulation. No microphone or private speaker data.</div>
+<div class="toolbar"><label><span id="modeLabel">System</span><select id="mode" aria-label="Vocal system"><option value="human">Human-inspired glottal proxy</option><option value="avian">Bird-inspired paired syrinx proxy</option><option value="alien">Fictional dual-source alien proxy</option></select></label>
+<label><span id="langLabel">Language</span><select id="lang" aria-label="Display language"><option value="en">English</option><option value="de">Deutsch</option><option value="th">ไทย</option></select></label>
+<button id="play" aria-pressed="false">Play audio</button><button id="wav">Save WAV</button><button id="export">Save JSON trace</button></div>
+<div class="controls"><label for="seek" id="timeLabel">Sample-aligned time</label><input id="seek" class="timeline" type="range" min="0" max="144000" step="240" value="0" aria-label="Time position"><output id="time" for="seek">0.000 / 3.000 s</output></div>
+<div class="views">
+<section class="view" aria-labelledby="view2d"><h2 id="view2d">2D — sagittal-style schematic</h2><canvas id="sagittal" width="440" height="290" role="img" aria-label="Illustrative sagittal vocal tube silhouette"></canvas><p>Illustrative upper and lower contours, not real organ boundaries.</p></section>
+<section class="view" aria-labelledby="view25d"><h2 id="view25d">2.5D — acoustic area sections</h2><canvas id="sections" width="440" height="290" role="img" aria-label="Cross sectional area per tract section"></canvas><p>Ten cross-sectional areas; a projection of the same numerical state.</p></section>
+<section class="view" aria-labelledby="view3d"><h2 id="view3d">3D — procedural tube mesh</h2><canvas id="mesh" width="440" height="290" role="img" aria-label="Orbitable procedural three dimensional acoustic tube mesh"></canvas><div class="controls"><label for="yaw">Yaw</label><input id="yaw" type="range" min="-180" max="180" step="5" value="30" aria-label="Three dimensional yaw angle"><label for="pitch">Pitch</label><input id="pitch" type="range" min="-80" max="80" step="5" value="15" aria-label="Three dimensional pitch angle"></div><p id="fallback" role="status"></p></section>
+</div>
+<p class="readout" id="readout" role="status" aria-live="polite"></p>
+<footer><strong>Evidence labels:</strong> excitation frequency is a synthesis control, not an inferred/measured pitch; contour and mesh are geometric illustrations based on cross-sectional area. Pressure and velocity fields are explicitly unavailable. The paired bird source does not imply a resolved dual-bronchus geometry. This prototype is independent of and does not alter protected Physical Vocal v0 or its 21 regression WAVs. Source/trace contracts: <code>core.mjs</code>, <code>vocal_visual_trace.v0</code>, 48 kHz PCM16, 240-sample steps.</footer>
+<script type="module">
+import {RATE,DURATION_S,MODES,frameAt,traceFor,waveFor} from './core.mjs';
+const $=id=>document.getElementById(id);
+const sag=$('sagittal').getContext('2d'); const sec=$('sections').getContext('2d');
+const audio=new Audio(); audio.preload='auto';
+let blobUrl=null, currentMode='human', wav=null, gl=null,glProgram=null,meshBuf=null,attribPos=-1,attribShade=-1;
+const langStrings={
+ en:{mode:'System',lang:'Language',play:'Play audio',pause:'Pause audio',wav:'Save WAV',trace:'Save JSON trace',time:'Sample-aligned time'},
+ de:{mode:'System',lang:'Sprache',play:'Audio abspielen',pause:'Audio anhalten',wav:'WAV speichern',trace:'JSON-Spur speichern',time:'Zeit nach Samples'},
+ th:{mode:'ระบบเสียง',lang:'ภาษา',play:'เล่นเสียง',pause:'หยุดเสียง',wav:'บันทึก WAV',trace:'บันทึกข้อมูล JSON',time:'เวลาตรงตามตัวอย่างเสียง'}
+};
+function language(){const s=langStrings[$('lang').value];$('modeLabel').textContent=s.mode;$('langLabel').textContent=s.lang;$('wav').textContent=s.wav;$('export').textContent=s.trace;$('timeLabel').textContent=s.time;$('play').textContent=audio.paused?s.play:s.pause;document.documentElement.lang=$('lang').value;}
+function download(data,name,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function chooseMode(){audio.pause();if(blobUrl)URL.revokeObjectURL(blobUrl);currentMode=$('mode').value;wav=waveFor(currentMode);blobUrl=URL.createObjectURL(new Blob([wav.bytes],{type:'audio/wav'}));audio.src=blobUrl;$('seek').value='0';language();draw();}
+$('mode').addEventListener('change',chooseMode);$('lang').addEventListener('change',language);
+$('play').addEventListener('click',async()=>{if(audio.paused){try{await audio.play();}catch(e){$('readout').textContent='Playback unavailable: '+e.message;}}else audio.pause();language();});
+audio.addEventListener('play',()=>{$('play').setAttribute('aria-pressed','true');language();});
+audio.addEventListener('pause',()=>{$('play').setAttribute('aria-pressed','false');language();});
+audio.addEventListener('ended',()=>{$('play').setAttribute('aria-pressed','false');language();});
+$('seek').addEventListener('input',()=>{audio.currentTime=Number($('seek').value)/RATE;draw();});
+$('yaw').addEventListener('input',draw);$('pitch').addEventListener('input',draw);
+$('export').addEventListener('click',()=>download(JSON.stringify(traceFor(currentMode),null,2)+'\n',currentMode+'.trace.json','application/json'));
+$('wav').addEventListener('click',()=>download(wav.bytes,currentMode+'.wav','audio/wav'));
+function baseCanvas(ctx){const c=ctx.canvas;ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle='#101a26';ctx.fillRect(0,0,c.width,c.height);ctx.strokeStyle='#6c7b86';ctx.lineWidth=1;ctx.strokeRect(32,35,372,220);}
+function draw2D(f){baseCanvas(sag);const ctx=sag;const a=f.areas_cm2;const length=a.length;const pos=j=>40+j*(357/(length-1));const radius=v=>18+Math.sqrt(v/Math.PI)*29;
+  for(let sign of [-1,1]){ctx.beginPath();a.forEach((v,i)=>{const x=pos(i),y=145+sign*radius(v);i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);});ctx.strokeStyle=sign===1?'#75d6bc':'#ffc47d';ctx.lineWidth=3;ctx.stroke();}
+  ctx.fillStyle='#e5edf2';ctx.font='15px sans-serif';ctx.fillText('EXCITER',38,25);ctx.fillText('OUTLET',334,25);ctx.fillText('Illustrative longitudinal silhouette',55,274);
+}
+function draw25D(f){baseCanvas(sec);const ctx=sec;const a=f.areas_cm2;const max=Math.max(3.9,...a);const w=31,margin=43;
+  a.forEach((area,i)=>{const x=margin+i*35;const h=area/max*160;ctx.fillStyle='#63b7d6';ctx.fillRect(x,230-h,w,h);ctx.strokeStyle='#e5edf2';ctx.strokeRect(x,230-h,w,h);ctx.fillStyle='#e5edf2';ctx.font='12px sans-serif';ctx.fillText(String(i+1),x+9,249);});
+  ctx.fillStyle='#e5edf2';ctx.font='14px sans-serif';ctx.fillText('Area (cm²)',40,27);ctx.fillText('Section →',337,270);
+}
+function shader(gl,kind,src){const s=gl.createShader(kind);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
+function init3D(){try{gl=$('mesh').getContext('webgl',{antialias:true,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL unavailable');const vs=shader(gl,gl.VERTEX_SHADER,'attribute vec3 a_pos; attribute float a_shade; varying float v_shade; void main(){gl_Position=vec4(a_pos,1.0);v_shade=a_shade;}');const fs=shader(gl,gl.FRAGMENT_SHADER,'precision mediump float; varying float v_shade; void main(){gl_FragColor=vec4(0.22+0.46*v_shade,0.56+0.30*v_shade,0.65+0.20*v_shade,1.0);}');glProgram=gl.createProgram();gl.attachShader(glProgram,vs);gl.attachShader(glProgram,fs);gl.linkProgram(glProgram);if(!gl.getProgramParameter(glProgram,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(glProgram));gl.useProgram(glProgram);attribPos=gl.getAttribLocation(glProgram,'a_pos');attribShade=gl.getAttribLocation(glProgram,'a_shade');meshBuf=gl.createBuffer();gl.enable(gl.DEPTH_TEST);}catch(e){gl=null;$('fallback').textContent='WebGL unavailable; CPU wireframe 3D projection active ('+e.message+').';}}
+function draw3D(f){const N=f.areas_cm2.length, R=20,yaw=Number($('yaw').value)*Math.PI/180,pitch=Number($('pitch').value)*Math.PI/180;const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  const vertex=(i,j)=>{const x=-1.35+2.7*i/(N-1);const a=f.areas_cm2[i];const rad=(0.11+Math.sqrt(a/Math.PI)*0.20);const theta=2*Math.PI*j/R;const y=rad*Math.cos(theta)+0.09*Math.sin(i*0.35),z=rad*Math.sin(theta);const x1=x*cy+z*sy,z1=-x*sy+z*cy;const y2=y*cp-z1*sp,z2=y*sp+z1*cp;const focus=3.3/(3.5-z2);return [x1*focus*0.55,y2*focus*0.84,z2/7,0.45+0.55*Math.max(0,Math.cos(theta)*cp)];};
+  if(!gl){const ctx=$('mesh').getContext('2d');if(!ctx)return;baseCanvas(ctx);const point=(i,j)=>{const p=vertex(i,j);return [(p[0]+1)*220,(1-p[1])*145];};ctx.strokeStyle='#94d6dc';ctx.lineWidth=1.4;
+    for(let i=0;i<N;i++){ctx.beginPath();for(let j=0;j<=R;j++){const p=point(i,j%R);j?ctx.lineTo(...p):ctx.moveTo(...p);}ctx.stroke();}
+    for(let j=0;j<R;j+=4){ctx.beginPath();for(let i=0;i<N;i++){const p=point(i,j);i?ctx.lineTo(...p):ctx.moveTo(...p);}ctx.stroke();}
+    ctx.fillStyle='#e5edf2';ctx.font='13px sans-serif';ctx.fillText('Projected 3D mesh / not anatomy',56,272);return;}
+  let data=[];for(let i=0;i<N-1;i++)for(let j=0;j<R;j++){const v00=vertex(i,j),v01=vertex(i,(j+1)%R),v10=vertex(i+1,j),v11=vertex(i+1,(j+1)%R);data.push(...v00,...v10,...v01,...v01,...v10,...v11);}
+  const typed=new Float32Array(data);gl.viewport(0,0,gl.canvas.width,gl.canvas.height);gl.clearColor(0.063,0.102,0.149,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.bindBuffer(gl.ARRAY_BUFFER,meshBuf);gl.bufferData(gl.ARRAY_BUFFER,typed,gl.DYNAMIC_DRAW);gl.vertexAttribPointer(attribPos,3,gl.FLOAT,false,16,0);gl.enableVertexAttribArray(attribPos);gl.vertexAttribPointer(attribShade,1,gl.FLOAT,false,16,12);gl.enableVertexAttribArray(attribShade);gl.drawArrays(gl.TRIANGLES,0,data.length/4);
+}
+function draw(){const idx=audio.paused?Number($('seek').value):Math.min(RATE*DURATION_S,Math.round(audio.currentTime*RATE));if(!audio.paused)$('seek').value=String(Math.round(idx/240)*240);const f=frameAt(currentMode,idx);draw2D(f);draw25D(f);draw3D(f);$('time').textContent=(idx/RATE).toFixed(3)+' / '+DURATION_S.toFixed(3)+' s';$('readout').textContent=`${MODES[currentMode].label} | ${f.exciter} | illustrative excitation ${f.excitation_hz.toFixed(1)} Hz | ${f.path_length_cm} cm | sample ${f.sample_index}/${RATE*DURATION_S} | all 3 views same trace | pressure: not measured`;}
+function animate(){draw();requestAnimationFrame(animate);}init3D();chooseMode();requestAnimationFrame(animate);
+</script>
+</body></html>
