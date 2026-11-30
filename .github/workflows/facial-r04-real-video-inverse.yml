@@ -1,0 +1,97 @@
+name: Facial R04 real video-only inverse observations and hidden-ground-truth evaluator
+on:
+  pull_request:
+    paths:
+      - 'qualification/facial_performance_r04_inverse/**'
+      - '.github/workflows/facial-r04-real-video-inverse.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: facial-r04-inverse-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-only-video-stager:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: r03-native-fictional-blender-evidence
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 46361425841
+          github-token: ${{ github.token }}
+          path: source-artifact
+      - name: Admit exact real source-generated public video without forwarding hidden Blender truth
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '9caf86bd3bb358c8a8a0757da7199968c3fd530117ae7e2e48e8ab09f4c1f570  source-artifact/face_proxy_48f.mp4' | sha256sum --check
+          mkdir video-only
+          cp source-artifact/face_proxy_48f.mp4 video-only/face_proxy_48f.mp4
+          test "$(stat -c %s video-only/face_proxy_48f.mp4)" -eq 6754
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r04-public-video-only
+          path: video-only/
+          retention-days: 2
+  source-blind-image-video-observer:
+    needs: source-only-video-stager
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r04-public-video-only
+          path: real-video-only
+      - name: Install independent ffprobe/FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Negative controls and actual decoded source-blind pixel inference
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd qualification/facial_performance_r04_inverse
+          python3 -m unittest -v test_observe_video.py
+          cd "$GITHUB_WORKSPACE"
+          python3 qualification/facial_performance_r04_inverse/observe_video.py --video real-video-only/face_proxy_48f.mp4 --out r04-video-observation.json
+          sha256sum r04-video-observation.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r04-source-blind-image-observations
+          path: r04-video-observation.json
+          retention-days: 2
+  independent-withheld-truth-critic:
+    needs: source-blind-image-video-observer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r03-native-fictional-blender-evidence
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 46361425841
+          github-token: ${{ github.token }}
+          path: original-ground-truth
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r04-source-blind-image-observations
+          path: source-blind-estimates
+      - name: Independent numerical comparison to withheld source rig/face/prop controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 qualification/facial_performance_r04_inverse/evaluate_hidden_source.py \
+            --observations source-blind-estimates/r04-video-observation.json \
+            --source-manifest original-ground-truth/source_native_manifest.json \
+            --source-video original-ground-truth/face_proxy_48f.mp4 \
+            --out r04-independent-video-critic.json
+          sha256sum r04-independent-video-critic.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r04-independent-hidden-ground-truth-critic
+          path: r04-independent-video-critic.json
+          retention-days: 2
