@@ -35,6 +35,7 @@ export function inspect({mode,sourceId,entityId,sceneId,originSample=0,
   wav,trace,graph,manifest,viewSample=48000,independentPCM=null,independentPitch=null}) {
   requireTrue(Object.hasOwn(MODES,mode),'unsupported source mode');
   requireTrue([sourceId,entityId,sceneId].every(x=>typeof x==='string'&&IDENT.test(x)), 'invalid source/actor/scene id');
+  requireTrue(sourceId===`original_${mode}_source`, 'source ID is not bound to the exact original R06 producer');
   requireTrue(Number.isSafeInteger(originSample)&&originSample===0,
     'nonzero source time origin requires an explicit scene offset adapter');
   requireTrue(Number.isSafeInteger(viewSample)&&viewSample>=0&&viewSample<RATE*DURATION_S&&viewSample%TRACE_STEP===0,
