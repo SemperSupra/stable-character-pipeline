@@ -40,7 +40,7 @@ def build(path,kind,half,double_support=False):
     for actor,y in (("a",0),("b",2)):
         root=empty(actor+"_root",loc=(0,y,0))
         for m in MARKERS[1:]:empty(actor+"_"+m,root,(0,0,1 if m in ("pelvis","torso") else .4))
-        left=boot(actor+"_L",root,-.1);boot(actor+"_R",root,.1)
+        left=boot(actor+"_L",root,-.1);right=boot(actor+"_R",root,.1)
         for frame in frames:
             shift=point(kind,half,frame)[0] if kind!="reference" and actor=="a" else 0.
             root.location.x=shift;left.location.x=-shift
