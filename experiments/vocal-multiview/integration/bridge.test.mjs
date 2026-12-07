@@ -28,6 +28,10 @@ test('reject same-rate but different source WAV',()=>{
   const a=fixture('human');a.wav=waveFor('alien').bytes;
   assert.throws(()=>inspect(a),/WAV differs from pinned/);
 });
+test('reject a forged source ID on an otherwise byte-perfect WAV and matching trace',()=>{
+  const a=fixture('human');a.sourceId='unrelated_human_source';
+  assert.throws(()=>inspect(a),/source ID is not bound/);
+});
 test('reject source/graph mechanism-label forgery',()=>{
   const a=fixture('human');a.graph=exampleGraph('avian');
   assert.throws(()=>inspect(a),/mechanism family differs/);
