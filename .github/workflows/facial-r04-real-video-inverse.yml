@@ -54,7 +54,7 @@ jobs:
           set -euo pipefail
           cd qualification/facial_performance_r04_inverse
           export R04_PUBLIC_VIDEO_FIXTURE="$GITHUB_WORKSPACE/real-video-only/face_proxy_48f.mp4"
-          python3 -m unittest -v test_observe_video.py
+          python3 -m unittest -v test_observe_video.py test_presentation_clock.py
           cd "$GITHUB_WORKSPACE"
           python3 qualification/facial_performance_r04_inverse/observe_video.py --video real-video-only/face_proxy_48f.mp4 --out r04-video-observation.json
           sha256sum r04-video-observation.json
@@ -139,7 +139,7 @@ jobs:
           set -euo pipefail
           (cd qualification/facial_performance_r04_inverse && \
             R04_PUBLIC_VIDEO_FIXTURE="$GITHUB_WORKSPACE/corrected-cup-video-only/face_proxy_48f.mp4" \
-            python3 -m unittest -v test_observe_video.py)
+            python3 -m unittest -v test_observe_video.py test_presentation_clock.py)
           python3 qualification/facial_performance_r04_inverse/observe_video.py \
             --video corrected-cup-video-only/face_proxy_48f.mp4 \
             --out corrected-cup-inverse.json
