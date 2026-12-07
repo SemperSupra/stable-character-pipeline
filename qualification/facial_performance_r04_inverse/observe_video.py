@@ -4,21 +4,31 @@ No source-native manifest, rig state, audio, or animator trace is read by this o
 """
 import argparse, hashlib, json, statistics, subprocess
 from pathlib import Path
+from fractions import Fraction
 W=H=256
 FRAMES=48
 FRAME_BYTES=W*H*3
 
 def extract_video(video):
  probe=json.loads(subprocess.check_output([
-  "ffprobe","-v","error","-select_streams","v:0","-count_frames",
-  "-show_entries","stream=codec_name,r_frame_rate,nb_read_frames,width,height",
+  "ffprobe","-v","error","-select_streams","v:0","-count_frames","-show_frames",
+  "-show_entries","stream=codec_name,r_frame_rate,nb_read_frames,width,height,time_base,start_pts,duration_ts:frame=best_effort_timestamp",
   "-of","json",str(video)],timeout=40))
- assert len(probe["streams"])==1
+ if len(probe.get("streams",[]))!=1:raise ValueError("SOURCE_VIDEO_STREAM")
  s=probe["streams"][0]
  if s["codec_name"]!="h264" or s["r_frame_rate"]!="24/1" or s["width"]!=W or s["height"]!=H or int(s["nb_read_frames"])!=FRAMES:
   raise ValueError("SOURCE_CAMERA_CLOCK_UNSUPPORTED")
+ try:
+  time_base=Fraction(s["time_base"])
+  pts=[f["best_effort_timestamp"] for f in probe["frames"]]
+  valid=(time_base>0 and type(s["start_pts"]) is int and s["start_pts"]==0
+         and type(s["duration_ts"]) is int and s["duration_ts"]*time_base==Fraction(FRAMES,24)
+         and len(pts)==FRAMES and all(type(p) is int and p*time_base==Fraction(i,24) for i,p in enumerate(pts)))
+ except (KeyError,TypeError,ValueError,ZeroDivisionError):
+  valid=False
+ if not valid:raise ValueError("SOURCE_PRESENTATION_CLOCK_UNSUPPORTED")
  rgb=subprocess.check_output(["ffmpeg","-nostdin","-v","error","-i",str(video),
-                              "-map","0:v:0","-pix_fmt","rgb24","-f","rawvideo","-"],timeout=120)
+                              "-map","0:v:0","-fps_mode","passthrough","-pix_fmt","rgb24","-f","rawvideo","-"],timeout=120)
  if len(rgb)!=FRAMES*FRAME_BYTES:raise ValueError("DECODE_FRAME_LENGTH")
  return rgb
 
