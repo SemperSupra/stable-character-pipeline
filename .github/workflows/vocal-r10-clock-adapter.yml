@@ -67,6 +67,23 @@ jobs:
              -expected-source-id mock_post_source -expected-version synthetic_v0 -expected-sha256 "$sha" -frame 40 >/dev/null 2>&1; then
              echo 'ERROR: coerced 2s into 3s'; exit 1
           fi
+      - name: Checkout pinned public R04 observer only
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 5ba7e7b6309e5dd3241e00d5c5df33aacd9411d5
+          path: _r04_observer
+          persist-credentials: false
+      - name: Actual same-event PCM and H264 calibration with separate R04 decode
+        working-directory: experiments/vocal-multiview/sourceadapter
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v ffmpeg
+          command -v ffprobe
+          test "$(git -C "$GITHUB_WORKSPACE/_r04_observer" rev-parse HEAD)" = 5ba7e7b6309e5dd3241e00d5c5df33aacd9411d5
+          export R04_OBSERVER="$GITHUB_WORKSPACE/_r04_observer/qualification/facial_performance_r04_inverse/observe_video.py"
+          export CALIBRATION_SOURCE_REV="$(git rev-parse HEAD)"
+          go test -tags mediawitness -count=1 -v -run '^TestActualDecodedCalibrationTake$' .
       - name: Inherited source-clock and crossworkcell tests unchanged
         run: |
           set -euo pipefail
