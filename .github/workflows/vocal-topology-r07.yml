@@ -1,0 +1,38 @@
+name: Vocal R07-A synthetic mechanism topology
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/topology/**'
+      - '.github/workflows/vocal-topology-r07.yml'
+permissions:
+  contents: read
+jobs:
+  source-neutral:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Independent mechanism graph and visualization-projection tests
+        run: node --test experiments/vocal-multiview/topology/graph.test.mjs
+      - name: Preexisting R06 sample-clock tests are unchanged
+        run: node --test experiments/vocal-multiview/core.test.mjs
+      - name: Actual seven-family graph/view receipt production and independent Python parsing
+        shell: bash
+        run: |
+          set -euo pipefail
+          node experiments/vocal-multiview/topology/run.mjs > "$RUNNER_TEMP/vocal-mechanisms.ndjson"
+          python3 - "$RUNNER_TEMP/vocal-mechanisms.ndjson" <<'PY'
+          import json,sys
+          items=[json.loads(x) for x in open(sys.argv[1],encoding='utf8')]
+          assert len(items)==7 and len({x['kind'] for x in items})==7
+          for x in items:
+              assert x['schema']=='vocal_mechanism_demo.v0'
+              assert x['real_audio_available'] is False
+              assert x['views']['view_2d']['sample_index']==48000
+              assert x['views']['view_2_5d']['sample_index']==48000
+              assert x['views']['view_3d']['sample_index']==48000
+              assert x['views']['can_synthesize_biological_voice'] is False
+              if x['kind']!='human':
+                  assert x['views']['view_2_5d']['areas_cm2'] is None
+          print('seven public synthetic mechanism graphs and three synchronous projection receipts VERIFIED')
+          PY
