@@ -43,9 +43,11 @@ def main():
         values=[]
         for mode in ("batch","stream"):
             values.append(json.loads(subprocess.check_output([sys.executable,__file__,mode,str(a),str(b),str(d/(mode+".json"))])))
-        assert (d/"batch.json").read_bytes()==(d/"stream.json").read_bytes(),"REPORT_DIFFERENTIAL"
+        if (d/"batch.json").read_bytes()!=(d/"stream.json").read_bytes():
+            raise SystemExit("REPORT_DIFFERENTIAL")
         ratio=values[1]["peak_rss_kib"]/values[0]["peak_rss_kib"]
-        assert ratio<.65,(values,ratio)
+        if not ratio<.65:
+            raise SystemExit(f"RSS_BUDGET: {ratio!r}; measurements={values!r}")
         print("STREAM_ENVELOPE_BENCHMARK",json.dumps(dict(samples=len(schedule(WINDOWS)),vertices_per_foot=vertices,
             total_vertex_samples=4*vertices*len(schedule(WINDOWS)),input_bytes=a.stat().st_size+b.stat().st_size,
             measurements=values,rss_ratio=ratio,exact_report_equal=True,physical_acceptance=False),sort_keys=True))
