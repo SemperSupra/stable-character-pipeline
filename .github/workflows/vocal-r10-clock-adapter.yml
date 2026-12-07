@@ -1,0 +1,77 @@
+name: Vocal R10 source-neutral sample-clock adapter (synthetic only)
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/sourceadapter/**'
+      - '.github/workflows/vocal-r10-clock-adapter.yml'
+permissions:
+  contents: read
+jobs:
+  source-neutral:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GOPROXY: 'off'
+      GOSUMDB: 'off'
+      GOTOOLCHAIN: 'local'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Native offline Go race, vet, and executable CLI help
+        working-directory: experiments/vocal-multiview/sourceadapter
+        run: |
+          set -euo pipefail
+          go test -race -count=1 ./...
+          go vet ./...
+          go build -o "$RUNNER_TEMP/vocal-clock-adapter" ./cmd/vocal-clock-adapter
+          "$RUNNER_TEMP/vocal-clock-adapter" -h 2>&1 | grep -q expected-sha256
+          if "$RUNNER_TEMP/vocal-clock-adapter" >"$RUNNER_TEMP/unbound.log" 2>&1; then
+            echo 'ERROR: unbound CLI unexpectedly admitted'; exit 1
+          fi
+          grep -q SOURCE_ADMISSION_REJECTED "$RUNNER_TEMP/unbound.log"
+      - name: Actual public mock WAVs, CLI admissions, clock witnesses, and hostile cross-mode holds
+        working-directory: experiments/vocal-multiview/sourceadapter
+        shell: bash
+        run: |
+          set -euo pipefail
+          go run ./cmd/mock-fixtures -out "$RUNNER_TEMP/r10-mocks"
+          go build -o "$RUNNER_TEMP/vocal-clock-adapter" ./cmd/vocal-clock-adapter
+          for mode in post start; do
+            sha="$(sha256sum "$RUNNER_TEMP/r10-mocks/$mode.wav" | cut -d' ' -f1)"
+            for frame in 0 1; do
+              "$RUNNER_TEMP/vocal-clock-adapter" -manifest "$RUNNER_TEMP/r10-mocks/$mode.json" \
+                -wav "$RUNNER_TEMP/r10-mocks/$mode.wav" \
+                -expected-source-id "mock_${mode}_source" -expected-version synthetic_v0 \
+                -expected-sha256 "$sha" -frame "$frame" \
+                > "$RUNNER_TEMP/r10-$mode-$frame.json"
+            done
+          done
+          python3 - "$RUNNER_TEMP" <<'PYTEST'
+          import os,json,sys
+          base=sys.argv[1]
+          def load(mode,n):return json.load(open(os.path.join(base,f'r10-{mode}-{n}.json')))
+          p0=load('post',0);p1=load('post',1);s0=load('start',0);s1=load('start',1)
+          assert p0['status']=='HOLD_NO_PRIOR_SOURCE_STATE' and p0['state_sample_index'] is None
+          assert p1['status']=='READY_CAUSAL_SOURCE_STATE' and (p1['frame_start_sample'],p1['state_sample_index'],p1['state_effective_sample'],p1['state_age_samples'])==(2400,2160,2161,239)
+          assert s0['status']=='READY_CAUSAL_SOURCE_STATE' and (s0['state_sample_index'],s0['state_age_samples'])==(0,0)
+          assert s1['status']=='READY_CAUSAL_SOURCE_STATE' and (s1['state_sample_index'],s1['state_age_samples'])==(2400,0)
+          print('PASS 2s post-sample 400-state source with initial HOLD, 3s start-sample 601-state source, 20fps exact causal frame receipts')
+          PYTEST
+          sha="$(sha256sum "$RUNNER_TEMP/r10-mocks/post.wav" | cut -d' ' -f1)"
+          if "$RUNNER_TEMP/vocal-clock-adapter" -manifest "$RUNNER_TEMP/r10-mocks/post.json" -wav "$RUNNER_TEMP/r10-mocks/post.wav" \
+             -expected-source-id other_source -expected-version synthetic_v0 -expected-sha256 "$sha" -frame 1 >/dev/null 2>&1; then
+             echo 'ERROR: forged source admitted'; exit 1
+          fi
+          if "$RUNNER_TEMP/vocal-clock-adapter" -manifest "$RUNNER_TEMP/r10-mocks/post.json" -wav "$RUNNER_TEMP/r10-mocks/post.wav" \
+             -expected-source-id mock_post_source -expected-version synthetic_v0 -expected-sha256 "$sha" -frame 40 >/dev/null 2>&1; then
+             echo 'ERROR: coerced 2s into 3s'; exit 1
+          fi
+      - name: Inherited source-clock and crossworkcell tests unchanged
+        run: |
+          set -euo pipefail
+          node --test experiments/vocal-multiview/core.test.mjs \
+            experiments/vocal-multiview/topology/graph.test.mjs \
+            experiments/vocal-multiview/witness/audit.test.mjs \
+            experiments/vocal-multiview/interop/contract.test.mjs \
+            experiments/vocal-multiview/integration/bridge.test.mjs
