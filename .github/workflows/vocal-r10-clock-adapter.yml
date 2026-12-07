@@ -73,6 +73,12 @@ jobs:
           ref: 5ba7e7b6309e5dd3241e00d5c5df33aacd9411d5
           path: _r04_observer
           persist-credentials: false
+      - name: Checkout pinned public R05 acoustic observer only
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 9fd04286ab21f70c8b15bce0491cc4d24991a77e
+          path: _r05_observer
+          persist-credentials: false
       - name: Provision native media tools (public standard Ubuntu)
         shell: bash
         run: |
@@ -94,8 +100,10 @@ jobs:
           command -v ffprobe
           test "$(git -C "$GITHUB_WORKSPACE/_r04_observer" rev-parse HEAD)" = 5ba7e7b6309e5dd3241e00d5c5df33aacd9411d5
           export R04_OBSERVER="$GITHUB_WORKSPACE/_r04_observer/qualification/facial_performance_r04_inverse/observe_video.py"
+          test "$(git -C "$GITHUB_WORKSPACE/_r05_observer" rev-parse HEAD)" = 9fd04286ab21f70c8b15bce0491cc4d24991a77e
+          export R05_OBSERVER="$GITHUB_WORKSPACE/_r05_observer/qualification/facial_performance_r05_audio/observe_audio.py"
           export CALIBRATION_SOURCE_REV="$(git rev-parse HEAD)"
-          go test -tags mediawitness -count=1 -v -run '^TestActualDecodedCalibrationTake$' .
+          go test -tags mediawitness -count=1 -v -run '^TestActual(DecodedCalibrationTake|DualObserverWindows)$' .
       - name: Inherited source-clock and crossworkcell tests unchanged
         run: |
           set -euo pipefail
