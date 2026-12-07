@@ -100,6 +100,36 @@ jobs:
           set -euo pipefail
           python3 qualification/facial_performance_r03_native/observe_media.py native-r03-artifact pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
           sha256sum native-r03-artifact/independent_multiview_observer.json
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: c34e6dabee86b34c85a7df594dd9116746242929
+          path: pinned-scene
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: 5ba7e7b6309e5dd3241e00d5c5df33aacd9411d5
+          path: pinned-r04
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: false
+      - name: Native source annotation and corrected scene audio calibration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C pinned-scene rev-parse HEAD)" = c34e6dabee86b34c85a7df594dd9116746242929
+          test "$(git -C pinned-r04 rev-parse HEAD)" = 5ba7e7b6309e5dd3241e00d5c5df33aacd9411d5
+          root="$RUNNER_TEMP/r03-scene-cue"
+          fixture=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          native=native-r03-artifact/source_native_manifest.json
+          video=native-r03-artifact/face_proxy_48f.mp4
+          script=qualification/facial_performance_r03_native/scene_cue_witness.py
+          python3 "$script" prepare --fixture "$fixture" --native "$native" --video "$video" --root "$root"
+          (cd pinned-scene/audio-foundry && go run ./cmd/scene render -assets "$root" -manifest "$root/manifest.json" -out "$root/mixed.wav") > "$root/mix_receipt.json"
+          python3 pinned-r04/qualification/facial_performance_r04_inverse/observe_video.py --video "$video" --out "$root/observation.json"
+          python3 "$script" verify --fixture "$fixture" --native "$native" --video "$video" --root "$root"
+          # No new media artifact is uploaded; only the existing R03 evidence is retained.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: r03-independent-native-observer
