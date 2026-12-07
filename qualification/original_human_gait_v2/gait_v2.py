@@ -41,7 +41,7 @@ def leg_target(phase):
         tangent=-SPEED*T*(1.-D)
         f=hermite(start,FORWARD,tangent,tangent,u)
         y=ANKLE_Y+.04*(1-u)**2+.100*max(0.,math.sin(math.pi*(u+.90*u*(1-u))))**1.15
-        pitch=-.20-.05*smooth(u/.2)+.25*smooth((u-.55)/.45)+.05*smooth((u-.82)/.18)
+        pitch=-.20-.05*smooth(u/.2)+.25*smooth((u-.55)/.45)+.055*smooth((u-.82)/.18)
         stage='swing'
     return float(f),float(y),float(pitch),stage
 
