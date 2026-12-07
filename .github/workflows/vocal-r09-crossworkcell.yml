@@ -103,6 +103,8 @@ jobs:
               with open(os.path.join(p,'scene.json')) as f: m=json.load(f)
               assert r['status']=='PASS_REAL_SCENE_ON_ORIGINAL_SYNTHETIC_ONLY'
               assert r['scene_id']==m['id']
+              bridge=json.load(open(os.path.join(p,'bridge.json')))
+              assert r['manifest_sha256']==bridge['manifest_sha256']
               assert r['input_sha256']==m['tracks'][0]['sha256']
               assert q['streams'][0]['codec_name']=='pcm_s16le'
               assert q['streams'][0]['sample_rate']=='48000' and q['streams'][0]['channels']==1
@@ -122,9 +124,28 @@ jobs:
           set -euo pipefail
           chrome_bin="$(command -v google-chrome || command -v chromium || true)"
           [[ -n "$chrome_bin" ]] || { echo 'native Chrome absent; no image acceptance'; exit 1; }
-          CHROME_BIN="$chrome_bin" VOCAL_CAPTURE_MODES=human,avian,alien \
-            VOCAL_CAPTURE_DIR="$RUNNER_TEMP/r09-frames" \
-            node experiments/vocal-multiview/browserqa/qualify.mjs > "$RUNNER_TEMP/r09-capture-receipt.json"
+          browser_ready=0
+          for attempt in 1 2 3; do
+            if CHROME_BIN="$chrome_bin" VOCAL_CAPTURE_MODES=human,avian,alien \
+              VOCAL_CAPTURE_DIR="$RUNNER_TEMP/r09-frames" \
+              node experiments/vocal-multiview/browserqa/qualify.mjs \
+              > "$RUNNER_TEMP/r09-capture-receipt.json" 2> "$RUNNER_TEMP/r09-browser-stderr.txt"; then
+              browser_ready=1
+              break
+            fi
+            if ! grep -Fq 'Chrome CDP port unavailable:' "$RUNNER_TEMP/r09-browser-stderr.txt"; then
+              cat "$RUNNER_TEMP/r09-browser-stderr.txt" >&2
+              echo 'Non-startup browser error: do not retry failed visual QA' >&2
+              exit 1
+            fi
+            echo "Chrome CDP startup failed on attempt $attempt/3; preserve first RED, retry fresh browser profile" >&2
+            cat "$RUNNER_TEMP/r09-browser-stderr.txt" >&2
+            sleep 2
+          done
+          if [[ "$browser_ready" != 1 ]]; then
+            echo 'Chrome startup exhausted 3 attempts; no visual/A-V qualification' >&2
+            exit 1
+          fi
           for mode in human avian alien; do
             ffmpeg -nostdin -hide_banner -loglevel error -y \
               -framerate 20 -i "$RUNNER_TEMP/r09-frames/$mode/frame-%04d.png" \
