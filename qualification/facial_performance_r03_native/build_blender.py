@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 import bpy
 from mathutils import Vector
+from phase_schedule import prop_bounds, prop_fraction
 
 p=argparse.ArgumentParser()
 p.add_argument("--fixture",required=True,type=Path)
@@ -147,15 +148,14 @@ oblique=camera("R03_ObliqueCam",(2.6,-3.9,1.65))
 def env(t,start,end,fade):
  return max(0.0,min(1.0,(t-start)/fade,(end-t)/fade))
 def clamp(v):return max(0.0,min(1.0,v))
+bounds=prop_bounds(fixture)
 trace=[]
 for f in range(1,49):
  sample=(f-1)*2000
  purse=env(sample,20000,55000,8000)
  blink=env(sample,44000,60000,4000)
  brow=env(sample,22000,55000,6000)
- approach=clamp((sample-6000)/18000)
- retreat=clamp((sample-56000)/18000)
- propv=approach*(1-retreat)
+ propv=prop_fraction(sample,bounds)
  jawangle=.14-.095*purse+.015*blink
  s.frame_set(f)
  jawbone.rotation_euler.x=jawangle
@@ -205,6 +205,8 @@ manifest={
  "actor":fixture["actor"],"activity":fixture["activity"],
  "rig_bones":len(rig.data.bones),
  "mesh_objects":sum(o.type=="MESH" for o in bpy.data.objects),
+ "prop_schedule_bounds_samples":list(bounds),
+ "prop_schedule_status":"AUTHORED_KINEMATIC_TARGET_NOT_MEASURED_CONTACT",
  "trace":trace
 }
 (a.out/"source_native_manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")

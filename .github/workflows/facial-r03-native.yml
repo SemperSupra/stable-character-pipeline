@@ -42,6 +42,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Test authored prop schedule and hostile controls
+        run: |
+          set -euo pipefail
+          python3 qualification/facial_performance_r03_native/test_phase_schedule.py pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          python3 -O qualification/facial_performance_r03_native/test_phase_schedule.py pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
       - name: Install exact-version headless Blender Python runtime from PyPI
         shell: bash
         run: |
@@ -66,7 +71,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          xvfb-run -a python3 -u qualification/facial_performance_r03_native/readback_blender.py -- --blend "$RUNNER_TEMP/facial-r03/synthetic_face_r03.blend" --out "$RUNNER_TEMP/facial-r03"
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/readback_blender.py -- --blend "$RUNNER_TEMP/facial-r03/synthetic_face_r03.blend" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$RUNNER_TEMP/facial-r03"
       - name: Save source-original short-lived native evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
