@@ -138,7 +138,7 @@ func (m Manifest)Filter()string{
   if t.StartMS>0{v+=fmt.Sprintf(",adelay=%d:all=1",t.StartMS)}
   label:=fmt.Sprintf("[a%d]",i);nodes=append(nodes,v+label);labels=append(labels,label)
  }
- nodes=append(nodes,strings.Join(labels,"")+fmt.Sprintf("amix=inputs=%d:duration=longest:normalize=0,alimiter=limit=0.92,apad,atrim=duration=%s[aout]",len(labels),secs(m.DurationMS)))
+ nodes=append(nodes,strings.Join(labels,"")+fmt.Sprintf("amix=inputs=%d:duration=longest:normalize=0,alimiter=limit=0.92:latency=1,apad,atrim=duration=%s[aout]",len(labels),secs(m.DurationMS)))
  return strings.Join(nodes,";")
 }
 type probe struct{
