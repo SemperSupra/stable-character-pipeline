@@ -52,3 +52,6 @@ jobs:
           done
           python3 "$src/verify.py" "$dir"
           python3 "$src/native_stream_differential.py" "$dir"
+          blender -b -t 2 --python-exit-code 12 --python "$src/native_doe.py" -- --stage build --kind quintic --half 20 --double-support-proxy --scene "$dir/double-support.blend"
+          blender -b "$dir/double-support.blend" -t 2 --python-exit-code 12 --python "$src/native_doe.py" -- --stage sample --kind quintic --half 20 --double-support-proxy --scene "$dir/double-support.blend" --out "$dir/double-support.json"
+          python3 "$src/verify_double_support.py" "$dir"
