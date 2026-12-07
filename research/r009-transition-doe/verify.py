@@ -34,7 +34,7 @@ def verify(root):
             need((m["first_edge_candidate_speed_mps"]<1e-6 and m["last_edge_candidate_speed_mps"]<1e-6), "TRANSITION_ENDPOINT_SPEED")
             speed=m["max_induced_speed_mps"]["value"];acc=m["max_induced_acceleration_mps2"]["value"]
             need((abs(speed-.03*60/half*factor)<.003), "TRANSITION_PEAK_SPEED")
-            need(((acc>100 if kind=="linear" else 0<acc<12)), "TRANSITION_PEAK_ACCELERATION")
+            need((acc>100 if kind=="linear" else 0<acc<12), "TRANSITION_PEAK_ACCELERATION")
             need((r["status"]=="HOLD_DIAGNOSTIC_ONLY" and not r["physical_contact_accepted"]), "TRANSITION_PHYSICAL_HOLD")
             reports[label]=dict(half_frames=half,peak_root_speed_mps=speed,peak_sampled_acceleration_mps2=acc,
                 max_analytic_error_m=error,opposite_foot_displacement_m=a["feet"]["R"]["max_induced_displacement_m"]["value"],
