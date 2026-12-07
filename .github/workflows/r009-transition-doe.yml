@@ -51,3 +51,4 @@ jobs:
             for kind in linear cubic quintic; do produce "$kind" "$half" "$kind-$half"; done
           done
           python3 "$src/verify.py" "$dir"
+          python3 "$src/native_stream_differential.py" "$dir"
