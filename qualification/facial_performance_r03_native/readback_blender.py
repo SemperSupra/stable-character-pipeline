@@ -10,6 +10,7 @@ from mathutils import Vector
 p=argparse.ArgumentParser()
 p.add_argument("--out",required=True,type=Path)
 p.add_argument("--blend",required=True,type=Path)
+p.add_argument("--fixture",required=True,type=Path)
 a=p.parse_args(sys.argv[sys.argv.index("--")+1:])
 a.out.mkdir(parents=True,exist_ok=True)
 assert a.blend.is_file()
@@ -75,6 +76,29 @@ assert seal["cup_x"]<baseline["cup_x"]-.3
 assert abs(final["cup_x"]-baseline["cup_x"])<.04
 assert abs(baseline["jaw_evaluated_mean_z"]-seal["jaw_evaluated_mean_z"])>.002
 assert abs(baseline["eye_R_iris_x"]-seal["eye_R_iris_x"])>.01
+# Separate cold observer: derive endpoints from original annotation, not producer trace.
+fixture=json.loads(a.fixture.read_text())
+anchors={(r["phase"],r["anchor"]):r["sample"] for r in fixture["observations"]
+         if r["modality"]=="video" and r["origin"]=="source_annotated"}
+a0,a1=anchors["approach","start"],anchors["approach","end"]
+r0,r1=anchors["retreat","start"],anchors["retreat","end"]
+phase_measurements=[]
+for frame in range(1,49):
+ sample=(frame-1)*2000
+ s.frame_set(frame)
+ x=float(cup.matrix_world.translation.x)
+ if sample<a1:
+  expected=.97-.59*max(0.,(sample-a0)/(a1-a0))
+ elif sample<=r0:
+  expected=.38
+ elif sample<r1:
+  expected=.38+.59*(sample-r0)/(r1-r0)
+ else:
+  expected=.97
+ if not math.isfinite(x) or abs(x-expected)>1e-6:
+  raise ValueError("PROP_NATIVE_PHASE_MISMATCH:"+str(sample))
+ phase_measurements.append({"sample":sample,"observed_x":x,"expected_x":expected})
+print("R03_PROP_NATIVE_PHASE_PASS",len(phase_measurements))
 out={
  "schema":"scp.r03.independent_native_readback.v1",
  "status":"MECHANICAL_PROXY_ONLY",
@@ -85,6 +109,8 @@ out={
  "open_cup_handle_present":True,
  "straw_lip_nearest_proxy_vertex_m":lip_tip_nearest_m,
  "frame_measurements":measure,
+ "prop_phase_measurements":phase_measurements,
+ "prop_phase_status":"KINEMATIC_TARGET_ONLY",
  "anatomical_validity":"UNVERIFIED",
  "actual_swallow_or_liquid":"NONE",
  "physics_contact":"UNVERIFIED",
