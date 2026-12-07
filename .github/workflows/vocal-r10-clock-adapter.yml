@@ -83,15 +83,7 @@ jobs:
           test "$(git -C "$GITHUB_WORKSPACE/_r04_observer" rev-parse HEAD)" = 5ba7e7b6309e5dd3241e00d5c5df33aacd9411d5
           export R04_OBSERVER="$GITHUB_WORKSPACE/_r04_observer/qualification/facial_performance_r04_inverse/observe_video.py"
           export CALIBRATION_SOURCE_REV="$(git rev-parse HEAD)"
-          go test -tags mediawitness -count=1 -v -run '^TestActualDecodedCalibrationTake
-        run: |
-          set -euo pipefail
-          node --test experiments/vocal-multiview/core.test.mjs \
-            experiments/vocal-multiview/topology/graph.test.mjs \
-            experiments/vocal-multiview/witness/audit.test.mjs \
-            experiments/vocal-multiview/interop/contract.test.mjs \
-            experiments/vocal-multiview/integration/bridge.test.mjs
- .
+          go test -tags mediawitness -count=1 -v -run '^TestActualDecodedCalibrationTake$' .
       - name: Inherited source-clock and crossworkcell tests unchanged
         run: |
           set -euo pipefail
