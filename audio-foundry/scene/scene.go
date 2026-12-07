@@ -135,7 +135,8 @@ func (m Manifest)Filter()string{
   v:=fmt.Sprintf("[%d:a]atrim=start=%s:duration=%s,asetpts=PTS-STARTPTS,aresample=%d,aformat=channel_layouts=%s,volume=%.3fdB",i,secs(t.OffsetMS),secs(t.DurationMS),m.SampleRateHz,Layout(m.Channels),t.GainDB)
   if t.FadeInMS>0{v+=",afade=t=in:st=0:d="+secs(t.FadeInMS)}
   if t.FadeOutMS>0{v+=",afade=t=out:st="+secs(t.DurationMS-t.FadeOutMS)+":d="+secs(t.FadeOutMS)}
-  if t.StartMS>0{v+=fmt.Sprintf(",adelay=%d:all=1",t.StartMS)}
+  // Use explicit nearest-sample delay, matching observed atrim quantization at supported rates.
+  if t.StartMS>0{v+=fmt.Sprintf(",adelay=%dS:all=1",(int64(t.StartMS)*int64(m.SampleRateHz)+500)/1000)}
   label:=fmt.Sprintf("[a%d]",i);nodes=append(nodes,v+label);labels=append(labels,label)
  }
  nodes=append(nodes,strings.Join(labels,"")+fmt.Sprintf("amix=inputs=%d:duration=longest:normalize=0,alimiter=limit=0.92:latency=1,apad,atrim=duration=%s[aout]",len(labels),secs(m.DurationMS)))
