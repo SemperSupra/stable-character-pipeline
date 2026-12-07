@@ -1,0 +1,118 @@
+name: Vocal R09 exact-tree cross-workcell admission and real synthetic scene
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/integration/**'
+      - '.github/workflows/vocal-r09-crossworkcell.yml'
+permissions:
+  contents: read
+jobs:
+  crossworkcell:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout actual candidate/test-merge without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run existing and new synthetic negative controls on one exact tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test experiments/vocal-multiview/core.test.mjs \
+            experiments/vocal-multiview/topology/graph.test.mjs \
+            experiments/vocal-multiview/witness/audit.test.mjs \
+            experiments/vocal-multiview/interop/contract.test.mjs \
+            experiments/vocal-multiview/integration/bridge.test.mjs
+      - name: Generate actual 3 synchronized scene inputs and independent clock/source checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node experiments/vocal-multiview/integration/run.mjs "$RUNNER_TEMP/r09-scenes" | tee "$RUNNER_TEMP/bridge-open-receipts.jsonl"
+          python3 - "$RUNNER_TEMP/r09-scenes" <<'PY'
+          import os,sys,json,hashlib,wave
+          root=sys.argv[1]; sha=lambda b:hashlib.sha256(b).hexdigest()
+          seen=set()
+          for mode in ('human','avian','alien'):
+              p=os.path.join(root,mode)
+              with open(os.path.join(p,'bridge.json')) as f: r=json.load(f)
+              with open(os.path.join(p,'scene.json')) as f: m=json.load(f)
+              b=open(os.path.join(p,'dry.wav'),'rb').read()
+              with wave.open(os.path.join(p,'dry.wav'),'rb') as w:
+                  assert (w.getframerate(),w.getnchannels(),w.getsampwidth(),w.getnframes())==(48000,1,2,144000)
+              assert r['source_id']==f'original_{mode}_source'
+              assert r['origin_sample']==0 and r['mode']==mode and r['sample_rate_hz']==48000
+              assert r['wav_sha256']==sha(b)==m['tracks'][0]['sha256']
+              assert m['events'][0]['entity_id']==r['entity_id']
+              assert m['events'][0]['time_ms']==0 and r['true_physical_source_integrated'] is False
+              assert r['scene_status']=='MANIFEST_CANDIDATE_SCENE_LOAD_PLAN_RENDER_NOT_RUN'
+              seen.add(r['wav_sha256'])
+          assert len(seen)==3
+          print('PASS 3 original 48k WAVs joined to exact actor IDs, scene manifests and view clock; not a physical generator')
+          PY
+  native-scene:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GOPROXY: 'off'
+      GOSUMDB: 'off'
+      GOTOOLCHAIN: 'local'
+    steps:
+      - name: Checkout exact R09 test-merge source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch separate immutable public original scene_audio.v1 donor source
+        uses: actions/checkout@v4
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: 1c36aafb1df4c3c062d6b432beaa5a793ceefd26
+          path: donor-scene
+          persist-credentials: false
+      - name: Provision standard Ubuntu FFmpeg only when missing
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get -qq update
+            sudo DEBIAN_FRONTEND=noninteractive apt-get -q -y install --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg
+          command -v ffprobe
+          ffmpeg -version | head -n 1
+      - name: Execute real donor Go Load/Plan/Render on source-bound synthetic single-tree evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_WORKSPACE"
+          node "$repo/experiments/vocal-multiview/integration/run.mjs" "$RUNNER_TEMP/r09-scenes"
+          cd "$repo/donor-scene/audio-foundry"
+          go test -race -count=1 ./scene/...
+          go vet ./scene/...
+          for mode in human avian alien; do
+            go run "$repo/experiments/vocal-multiview/integration/scene_probe.go" "$RUNNER_TEMP/r09-scenes/$mode" > "$RUNNER_TEMP/r09-$mode-scene-receipt.json"
+            ffprobe -v error -show_entries stream=codec_name,sample_rate,channels -show_entries format=duration -of json "$RUNNER_TEMP/r09-scenes/$mode/final.wav" > "$RUNNER_TEMP/r09-$mode-probe.json"
+          done
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import os,sys,json,wave,hashlib
+          root=sys.argv[1]; hashed=[]
+          for mode in ('human','avian','alien'):
+              p=os.path.join(root,'r09-scenes',mode)
+              with open(os.path.join(root,'r09-'+mode+'-scene-receipt.json')) as f: r=json.load(f)
+              with open(os.path.join(root,'r09-'+mode+'-probe.json')) as f: q=json.load(f)
+              with open(os.path.join(p,'scene.json')) as f: m=json.load(f)
+              assert r['status']=='PASS_REAL_SCENE_ON_ORIGINAL_SYNTHETIC_ONLY'
+              assert r['scene_id']==m['id']
+              assert r['input_sha256']==m['tracks'][0]['sha256']
+              assert q['streams'][0]['codec_name']=='pcm_s16le'
+              assert q['streams'][0]['sample_rate']=='48000' and q['streams'][0]['channels']==1
+              assert abs(float(q['format']['duration'])-3)<0.02
+              with wave.open(os.path.join(p,'final.wav'),'rb') as w:
+                  assert (w.getnchannels(),w.getframerate(),w.getnframes())==(1,48000,144000)
+              d=hashlib.sha256(open(os.path.join(p,'final.wav'),'rb').read()).hexdigest()
+              assert d==r['mixed_sha256']
+              hashed.append(d)
+              print(mode,'actual scene.Load/Plan/Render output SHA256',d)
+          assert len(set(hashed))==3
+          print('PASS three actual source-bound scene.Audio Load/Plan/Render + independent audio decoding; NOT physical or perceptual validation')
+          PY
