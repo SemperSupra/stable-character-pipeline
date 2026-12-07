@@ -19,6 +19,6 @@ func main(){
  receipt,e:=m.Render(root,final,false);if e!=nil{panic(fmt.Errorf("real Render: %w",e))}
  if receipt.OutputSHA256=="" || receipt.OutputBytes<=44 {panic("no actual scene output")}
  if e:=json.NewEncoder(os.Stdout).Encode(map[string]any{"schema":"vocal_r09_native_scene_execution.v0",
-  "scene_id":m.ID,"input_sha256":plan.Assets[0].SHA256,"mixed_sha256":receipt.OutputSHA256,
+  "scene_id":m.ID,"manifest_sha256":plan.ManifestSHA256,"input_sha256":plan.Assets[0].SHA256,"mixed_sha256":receipt.OutputSHA256,
   "status":"PASS_REAL_SCENE_ON_ORIGINAL_SYNTHETIC_ONLY","scientific_claims":"NOT_QUALIFIED"});e!=nil{panic(e)}
 }
