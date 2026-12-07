@@ -73,6 +73,18 @@ jobs:
           ref: 5ba7e7b6309e5dd3241e00d5c5df33aacd9411d5
           path: _r04_observer
           persist-credentials: false
+      - name: Provision native media tools (public standard Ubuntu)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg || { echo 'MEDIA_PREREQUISITE_MISSING: ffmpeg'; exit 1; }
+          command -v ffprobe || { echo 'MEDIA_PREREQUISITE_MISSING: ffprobe'; exit 1; }
+          ffmpeg -version
+          ffprobe -version
       - name: Actual same-event PCM and H264 calibration with separate R04 decode
         working-directory: experiments/vocal-multiview/sourceadapter
         shell: bash
