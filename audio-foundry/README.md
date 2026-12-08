@@ -32,3 +32,7 @@ The current contact and animal tracks are stylized sound fixtures, not biologica
 **Next:** provider-neutral Go scene event/timeline/track schema, original media ingest/license admission, SFX models, ACE-Step music and Qwen3/Chatterbox voices qualification, transparent stem editing and quality oracles. Use established FFmpeg as mix engine rather than growing bespoke DSP until measured need.
 
 This is an isolated draft research surface. No merge, release or deployment approved.
+
+## Candidate exact event clock (v2, not adopted)
+
+`scene_audio.v2` requires each event's integer `time_sample` on the scene's existing sample-rate clock, zero origin. `time_ms` is the floor projection (not a second authority). At 48 kHz, sample 52000 projects to 1083 ms and sample 70000 to 1458 ms; converting those millisecond values back loses 16 samples each. Events must lie inside the proposed nearest-sample half-up scene length. Track placement, trim, fades, mixing and v1 examples remain unchanged; v2 does not establish sample-exact track timing or actual output length at fractional scene durations. `scene_audio.v1` retains its serialized digest for legacy inputs and rejects non-null sample coordinates. Existing v1-only clients should reject v2; cross-language readers and migration are not yet qualified. `scene.Load/Plan` and existing CLI use the same validation, and the manifest receipt binds the exact event index. No automatic migration or adoption.

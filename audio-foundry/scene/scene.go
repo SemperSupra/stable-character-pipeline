@@ -18,6 +18,8 @@ import (
  "time"
 )
 const Schema="scene_audio.v1"
+// ExactEventSchema is a candidate: sample index is authoritative for events only.
+const ExactEventSchema="scene_audio.v2"
 const Public="PUBLIC_SYNTHETIC_CANDIDATE_NOT_FINAL"
 const Private="PRIVATE_FINAL_CHARACTER_VOICE"
 var ident=regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
@@ -40,6 +42,8 @@ type Event struct {
  EntityID string `json:"entity_id"`
  Kind string `json:"kind"`
  TimeMS int `json:"time_ms"`
+ // In v2, TimeMS is the floor-millisecond compatibility projection of TimeSample.
+ TimeSample *int64 `json:"time_sample,omitempty"`
  PositionM [3]float64 `json:"position_m"`
 }
 type Manifest struct {
@@ -82,7 +86,7 @@ func SafeAsset(p string)bool {
  return true
 }
 func (m Manifest)Validate()error {
- if m.Schema!=Schema || !ident.MatchString(m.ID){return errors.New("invalid scene schema/id")}
+ if (m.Schema!=Schema && m.Schema!=ExactEventSchema) || !ident.MatchString(m.ID){return errors.New("invalid scene schema/id")}
  if m.Classification!=Public && m.Classification!=Private{return errors.New("unknown custody classification")}
  if m.DurationMS<1 || m.DurationMS>600000 || (m.SampleRateHz!=48000 && m.SampleRateHz!=44100) || (m.Channels!=1 && m.Channels!=2){return errors.New("unsupported duration/rate/channels")}
  if len(m.Tracks)<1 || len(m.Tracks)>32{return errors.New("invalid track count")}
@@ -99,6 +103,13 @@ func (m Manifest)Validate()error {
  if len(m.Events)>1024{return errors.New("too many events")}
  for _,v:=range m.Events {
   if !ident.MatchString(v.ID)||evs[v.ID]||!ids[v.TrackID]||!ident.MatchString(v.EntityID)||!ident.MatchString(v.Kind)||v.TimeMS<0||v.TimeMS>=m.DurationMS{return fmt.Errorf("bad event %s",v.ID)}
+  if m.Schema==Schema && v.TimeSample!=nil{return fmt.Errorf("v1 cannot admit sample event %s",v.ID)}
+  if m.Schema==ExactEventSchema {
+   // Bound before multiplication: duration and rate have already been validated.
+   limit:=(int64(m.DurationMS)*int64(m.SampleRateHz)+500)/1000
+   if v.TimeSample==nil || *v.TimeSample<0 || *v.TimeSample>=limit{return fmt.Errorf("invalid exact sample event %s",v.ID)}
+   if int64(v.TimeMS)!=(*v.TimeSample*1000)/int64(m.SampleRateHz){return fmt.Errorf("event millisecond projection mismatch %s",v.ID)}
+  }
   evs[v.ID]=true
   for _,n:=range v.PositionM {if math.IsNaN(n)||math.IsInf(n,0)||math.Abs(n)>100000{return errors.New("invalid world position")}}
  }
