@@ -106,7 +106,7 @@ func (m Manifest)Validate()error {
   if m.Schema==Schema && v.TimeSample!=nil{return fmt.Errorf("v1 cannot admit sample event %s",v.ID)}
   if m.Schema==ExactEventSchema {
    // Bound before multiplication: duration and rate have already been validated.
-   limit:=(int64(m.DurationMS)*int64(m.SampleRateHz)+999)/1000
+   limit:=(int64(m.DurationMS)*int64(m.SampleRateHz)+500)/1000
    if v.TimeSample==nil || *v.TimeSample<0 || *v.TimeSample>=limit{return fmt.Errorf("invalid exact sample event %s",v.ID)}
    if int64(v.TimeMS)!=(*v.TimeSample*1000)/int64(m.SampleRateHz){return fmt.Errorf("event millisecond projection mismatch %s",v.ID)}
   }
