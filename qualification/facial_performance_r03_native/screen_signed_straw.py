@@ -113,6 +113,7 @@ def run(root, fixture):
     straw=bpy.data.objects["R03_Straw"]
     prop=bpy.data.objects["R03_CupAssembly"]
     hulls={}
+    prop_witness=[]
     rows=[]
     for ref, row in zip(packet["records"],witness["records"]):
         sample=row["sample"]
@@ -131,6 +132,8 @@ def run(root, fixture):
                     center=sum(end,Vector((0.,0.,0.)))/len(end)
                     need(math.dist(center,ref[key])<=EPS,"NATIVE_PROP_REPLAY_DRIFT")
                 hulls[sample]=planes([tuple(v) for v in world],faces)
+                prop_witness.append({"sample":sample,"world_vertices_m":[tuple(v) for v in world],
+                                     "local_z_m":[v.z for v in local],"triangles":faces})
             finally:
                 prop.location=pos
                 bpy.context.view_layer.update()
@@ -156,6 +159,7 @@ def run(root, fixture):
     return {"schema":"scp.r03.convex_straw_vertex_containment.v0","packet_sha256":sha(packet_raw),
             "vertex_witness_sha256":sha(witness_raw),"blend_sha256":blend_hash,
             "records":rows,"summary":summary,"boundary_band_m":EPS,
+            "prop_witness":prop_witness,
             "semantics":"MAX_OUTWARD_SUPPORTING_PLANE_MARGIN_NOT_OUTSIDE_DISTANCE",
             "physical_contact":"UNKNOWN","physical_or_activity_acceptance":False,"treatment_selected":False}
 
