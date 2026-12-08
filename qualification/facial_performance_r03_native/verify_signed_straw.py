@@ -88,6 +88,16 @@ def clip_strict(a,b):
             return None
     return lo,hi,enter,leave
 
+REGION_TIE_M = 1e-9
+
+def boundary_regions(a,b,t,regions):
+    # All near-active supporting planes, not the first plane in face order.
+    # This is the eroded proxy boundary, not a physical contact attribution.
+    active=tuple(sorted({region for x,y,region in zip(a,b,regions)
+                         if abs((1-t)*x+t*y+EPS)<=REGION_TIE_M}))
+    need(bool(active),"MISSING_ACTIVE_REGION")
+    return "+".join(active)
+
 def edge_screen(points,edges,support,regions):
     margins=[tuple(x*a+y*b+z*c+d for x,y,z,d in support)
              for a,b,c in map(xyz,points)]
@@ -100,7 +110,13 @@ def edge_screen(points,edges,support,regions):
         out["edge_samples"]+=1
         if not interior[i] and not interior[j]:
             out["hidden_edge_samples"]+=1
-        _,_,a,b=hit
+        lo,hi,a,b=hit
+        # Edges are undirected. Count each boundary encounter once, retaining
+        # multi-region ties explicitly and including exact boundary endpoints.
+        for endpoint,t in ((i,lo),(j,hi)):
+            if not interior[endpoint]:
+                label=boundary_regions(margins[i],margins[j],t,regions)
+                out["boundary_"+label]+=1
         for direction,face in (("entry",a),("exit",b)):
             if face is not None:
                 out[direction+"_"+regions[face]]+=1
@@ -124,7 +140,19 @@ def edge_controls():
     need(run((-1,-.01,.5),(2,-.01,.5))["edge_samples"]==0,"NEAR_MISS")
     need(run((.5,.5,.5),(.6,.5,.5))["edge_samples"]==1,"INSIDE_EDGE")
     need(run((-1,EPS/2,.5),(2,EPS/2,.5))["edge_samples"]==0,"EPS_BAND")
-    return 7
+    # Reversing arbitrary edge indexing must not change regional encounters.
+    def neutral(result):
+        return {k:v for k,v in result.items() if not k.startswith(("entry_","exit_"))}
+    a=(-1,.5,-1)
+    b=(.5,.5,.5)
+    mixed=run(a,b)
+    need(mixed["boundary_far_cap+shaft"]==1,"MULTIREGION_TIE")
+    need(neutral(mixed)==neutral(run(b,a)),"EDGE_REVERSAL")
+    need(neutral(mixed)==neutral(edge_screen([a,b],[(0,1)],h[::-1],regions[::-1])),"FACE_PERMUTATION")
+    need(run((EPS,.5,.5),(.5,.5,.5))["boundary_shaft"]==1,"EXACT_BOUNDARY_ENDPOINT")
+    need(run((.5,.5,.5),(.6,.5,.5))["boundary_shaft"]==0,"NO_BOUNDARY_INSIDE")
+    need(run((-1,.5,.5),(2,.5,.5))["boundary_shaft"]==2,"TWO_ENCOUNTERS")
+    return 13
 
 def compare(measured, claimed):
     keys=("strict_inside_vertices","boundary_band_vertices","outside_vertices","min_signed_plane_margin_m")
@@ -219,7 +247,7 @@ def verify(root):
                 need(math.isfinite(claimed[k]) and abs(actual[k]-claimed[k])<=RESIDUAL,"SUMMARY_MARGIN")
             else:
                 need(actual[k]==claimed[k],"SUMMARY_COUNT")
-    return {"schema":"scp.r03.independent_signed_straw.v0","signed_packet_sha256":sha(raw),"poses":len(hulls),"rows":len(rows),"max_margin_residual_m":residual,"summary":summary,"edge_screen":{"schema":"scp.r03.strict_interior_indexed_edges.v0","controls":edge_controls(),"semantics":"EPS_ERODED_SUPPORTING_HALFSPACES_SAMPLED_EDGES_ONLY","summary":edge_summary},"physical_contact":"UNKNOWN","physical_or_activity_acceptance":False}
+    return {"schema":"scp.r03.independent_signed_straw.v0","signed_packet_sha256":sha(raw),"poses":len(hulls),"rows":len(rows),"max_margin_residual_m":residual,"summary":summary,"edge_screen":{"schema":"scp.r03.strict_interior_indexed_edges.v0","controls":edge_controls(),"semantics":"EPS_ERODED_SUPPORTING_HALFSPACES_SAMPLED_EDGES_ONLY","directional_counts":"LEGACY_INDEX_ORDER_DIAGNOSTIC_ONLY","boundary_counts":"UNDIRECTED_NEAR_ACTIVE_REGION_SETS","region_tie_m":REGION_TIE_M,"summary":edge_summary},"physical_contact":"UNKNOWN","physical_or_activity_acceptance":False}
 
 def controls():
     v=[(0.,0.,0.),(1.,0.,0.),(0.,1.,0.),(0.,0.,1.)]
