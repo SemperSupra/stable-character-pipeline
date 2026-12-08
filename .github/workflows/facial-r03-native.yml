@@ -102,6 +102,15 @@ jobs:
         with:
           name: r03-native-fictional-blender-evidence
           path: native-r03-artifact
+      - name: Admit downloaded evaluated geometry and report both lips by source phase
+        shell: bash
+        run: |
+          set -euo pipefail
+          script=qualification/facial_performance_r03_native/verify_surface.py
+          fixture=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          python3 "$script" --artifact native-r03-artifact --fixture "$fixture" --out native-r03-artifact/independent_surface_readback.json
+          python3 -O "$script" --artifact native-r03-artifact --fixture "$fixture" --out "$RUNNER_TEMP/optimized_surface_readback.json"
+          cmp native-r03-artifact/independent_surface_readback.json "$RUNNER_TEMP/optimized_surface_readback.json"
       - name: Install independent FFprobe/FFmpeg on fresh critic runner
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Verify real H264 decode, unique pixels, animated GLB and source-clock provenance
@@ -143,5 +152,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: r03-independent-native-observer
-          path: native-r03-artifact/independent_multiview_observer.json
+          path: |
+            native-r03-artifact/independent_multiview_observer.json
+            native-r03-artifact/independent_surface_readback.json
           retention-days: 2
