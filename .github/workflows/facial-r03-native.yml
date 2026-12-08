@@ -98,6 +98,13 @@ jobs:
           root="$RUNNER_TEMP/facial-r03"
           xvfb-run -a python3 -u qualification/facial_performance_r03_native/screen_cap_axis.py -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/cap_axis_screen.json"
           sha256sum "$root/cap_axis_screen.json"
+      - name: Separate lower lip rest geometry and rigid jaw skin
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/facial-r03"
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/screen_rest_skin.py -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/lower_lip_rest_skin_screen.json"
+          sha256sum "$root/lower_lip_rest_skin_screen.json"
       - name: Save source-original short-lived native evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
