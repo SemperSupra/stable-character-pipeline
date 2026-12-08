@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 import bpy
 from mathutils import Vector
-from phase_schedule import prop_bounds, prop_fraction
+from phase_schedule import prop_bounds, prop_fraction, lip_bounds, lip_fraction
 
 p=argparse.ArgumentParser()
 p.add_argument("--fixture",required=True,type=Path)
@@ -149,10 +149,11 @@ def env(t,start,end,fade):
  return max(0.0,min(1.0,(t-start)/fade,(end-t)/fade))
 def clamp(v):return max(0.0,min(1.0,v))
 bounds=prop_bounds(fixture)
+lip_phase=lip_bounds(fixture)
 trace=[]
 for f in range(1,49):
  sample=(f-1)*2000
- purse=env(sample,20000,55000,8000)
+ purse=lip_fraction(sample,lip_phase)
  blink=env(sample,44000,60000,4000)
  brow=env(sample,22000,55000,6000)
  propv=prop_fraction(sample,bounds)
@@ -207,6 +208,8 @@ manifest={
  "mesh_objects":sum(o.type=="MESH" for o in bpy.data.objects),
  "prop_schedule_bounds_samples":list(bounds),
  "prop_schedule_status":"AUTHORED_KINEMATIC_TARGET_NOT_MEASURED_CONTACT",
+ "lip_schedule_bounds_samples":list(lip_phase),
+ "lip_schedule_status":"AUTHORED_PROXY_TARGET_ASSUMED_RELEASE_NOT_MEASURED_SEAL",
  "trace":trace
 }
 (a.out/"source_native_manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")

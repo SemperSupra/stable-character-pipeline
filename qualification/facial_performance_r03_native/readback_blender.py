@@ -99,6 +99,37 @@ for frame in range(1,49):
   raise ValueError("PROP_NATIVE_PHASE_MISMATCH:"+str(sample))
  phase_measurements.append({"sample":sample,"observed_x":x,"expected_x":expected})
 print("R03_PROP_NATIVE_PHASE_PASS",len(phase_measurements))
+# Independent geometric observation: no producer helper, no contact inference.
+ls, le = anchors["lip_seal","start"], anchors["lip_seal","end"]
+inside = [r["sample"] for r in fixture["observations"]
+          if r["phase"]=="lip_seal" and r["modality"]=="image"
+          and r["origin"]=="source_annotated" and r["anchor"]=="inside"]
+if len(inside)!=1 or not ls<inside[0]<le<r0:
+ raise ValueError("LIP_OBSERVER_ANCHORS")
+li=inside[0]
+lip_measurements=[]
+for frame in range(1,49):
+ sample=(frame-1)*2000
+ s.frame_set(frame)
+ expected=0. if sample<=ls or sample>=r0 else ((sample-ls)/(li-ls) if sample<li else (1. if sample<=le else (r0-sample)/(r0-le)))
+ actual=float(upper.data.shape_keys.key_blocks["Purse"].value)
+ if not math.isfinite(actual) or abs(actual-expected)>1e-6:
+  raise ValueError("LIP_NATIVE_PHASE_MISMATCH:"+str(sample))
+ dep=bpy.context.evaluated_depsgraph_get()
+ tip=cup.matrix_world @ Vector((-.37,-.02,.29))
+ distances={}
+ for name,obj in (("upper",upper),("lower",lip)):
+  ev=obj.evaluated_get(dep)
+  mesh=ev.to_mesh()
+  try:
+   distances[name]=min(((ev.matrix_world @ v.co)-tip).length for v in mesh.vertices)
+  finally:
+   ev.to_mesh_clear()
+ if not all(math.isfinite(x) and x>=0 for x in distances.values()):
+  raise ValueError("LIP_NATIVE_DISTANCE")
+ lip_measurements.append({"sample":sample,"observed_purse":actual,"expected_purse":expected,
+                          "tip_nearest_proxy_vertex_m":distances,"contact":"UNKNOWN"})
+print("R03_LIP_NATIVE_PHASE_PASS",len(lip_measurements))
 out={
  "schema":"scp.r03.independent_native_readback.v1",
  "status":"MECHANICAL_PROXY_ONLY",
@@ -111,6 +142,8 @@ out={
  "frame_measurements":measure,
  "prop_phase_measurements":phase_measurements,
  "prop_phase_status":"KINEMATIC_TARGET_ONLY",
+ "lip_phase_measurements":lip_measurements,
+ "lip_phase_status":"KINEMATIC_TARGET_ONLY_CONTACT_UNKNOWN",
  "anatomical_validity":"UNVERIFIED",
  "actual_swallow_or_liquid":"NONE",
  "physics_contact":"UNVERIFIED",
