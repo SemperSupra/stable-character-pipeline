@@ -72,6 +72,11 @@ jobs:
         run: |
           set -euo pipefail
           xvfb-run -a python3 -u qualification/facial_performance_r03_native/readback_blender.py -- --blend "$RUNNER_TEMP/facial-r03/synthetic_face_r03.blend" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$RUNNER_TEMP/facial-r03"
+      - name: Cold evaluated straw-cap and lip-surface witness
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/observe_surface.py -- --blend "$RUNNER_TEMP/facial-r03/synthetic_face_r03.blend" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$RUNNER_TEMP/facial-r03/evaluated_surface_observation.json"
       - name: Save source-original short-lived native evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
