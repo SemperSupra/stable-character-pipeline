@@ -66,6 +66,66 @@ def measure(points,support):
     need(bool(vals),"EMPTY_POINTS")
     return (sum(t < -EPS for t in vals),sum(abs(t)<=EPS for t in vals),sum(t>EPS for t in vals),min(vals))
 
+def clip_strict(a,b):
+    # Clip segment against the inward EPS offset of every supporting plane.
+    # Return active face indices for non-endpoint entry/exit. First face
+    # wins exact ties: this is an indexed diagnostic, not contact attribution.
+    lo,hi=0.,1.
+    enter=leave=None
+    for i,(x,y) in enumerate(zip(a,b)):
+        x+=EPS
+        y+=EPS
+        if x>=0 and y>=0:
+            return None
+        if x<0 and y<0:
+            continue
+        t=-x/(y-x)
+        if x>=0 and t>lo:
+            lo,enter=t,i
+        elif y>=0 and t<hi:
+            hi,leave=t,i
+        if hi-lo<=1e-10:
+            return None
+    return lo,hi,enter,leave
+
+def edge_screen(points,edges,support,regions):
+    margins=[tuple(x*a+y*b+z*c+d for x,y,z,d in support)
+             for a,b,c in map(xyz,points)]
+    interior=[max(m)<-EPS for m in margins]
+    out=Counter()
+    for i,j in edges:
+        hit=clip_strict(margins[i],margins[j])
+        if hit is None:
+            continue
+        out["edge_samples"]+=1
+        if not interior[i] and not interior[j]:
+            out["hidden_edge_samples"]+=1
+        _,_,a,b=hit
+        for direction,face in (("entry",a),("exit",b)):
+            if face is not None:
+                out[direction+"_"+regions[face]]+=1
+    out["frames"]=int(out["edge_samples"]>0)
+    out["hidden_frames"]=int(out["hidden_edge_samples"]>0)
+    return out
+
+def edge_controls():
+    # Unit cube: an edge crossing the interior while both endpoints are
+    # outside defeats a point-only test. Boundary and near misses do not.
+    h=[(1,0,0,-1),(-1,0,0,0),(0,1,0,-1),(0,-1,0,0),
+       (0,0,1,-1),(0,0,-1,0)]
+    regions=["shaft"]*4+["mouth_cap","far_cap"]
+    def run(a,b):
+        return edge_screen([a,b],[(0,1)],h,regions)
+    x=run((-1,.5,.5),(2,.5,.5))
+    need(x["hidden_edge_samples"]==1 and x["entry_shaft"]==1 and x["exit_shaft"]==1,"EDGE_CROSSING")
+    need(run((.5,.5,-1),(.5,.5,2))["entry_far_cap"]==1,"CAP_ENTRY")
+    need(run((.5,.5,.5),(2,.5,.5))["hidden_edge_samples"]==0,"INSIDE_ENDPOINT")
+    need(run((-1,0,.5),(2,0,.5))["edge_samples"]==0,"BOUNDARY_ONLY")
+    need(run((-1,-.01,.5),(2,-.01,.5))["edge_samples"]==0,"NEAR_MISS")
+    need(run((.5,.5,.5),(.6,.5,.5))["edge_samples"]==1,"INSIDE_EDGE")
+    need(run((-1,EPS/2,.5),(2,EPS/2,.5))["edge_samples"]==0,"EPS_BAND")
+    return 7
+
 def compare(measured, claimed):
     keys=("strict_inside_vertices","boundary_band_vertices","outside_vertices","min_signed_plane_margin_m")
     need(set(claimed)==set(keys),"MEASURE_FIELDS")
@@ -102,12 +162,17 @@ def verify(root):
     need([h["sample"] for h in props]==samples,"PROP_COVERAGE")
     hulls={}
     ends={}
+    regions={}
     faces0=props[0]["triangles"]
     for h in props:
         v=h["world_vertices_m"]
         z=h["local_z_m"]
         need(h["triangles"]==faces0 and len(z)==len(v) and all(type(t) in (int,float) and math.isfinite(t) for t in z),"PROP_TOPOLOGY")
         hulls[h["sample"]]=reconstruct(v,h["triangles"])
+        regions[h["sample"]]=[
+            "mouth_cap" if all(abs(z[i]-max(z))<=1e-6 for i in t)
+            else "far_cap" if all(abs(z[i]-min(z))<=1e-6 for i in t)
+            else "shaft" for t in h["triangles"]]
         cap=[]
         for extreme in (max(z),min(z)):
             ids=[i for i,t in enumerate(z) if abs(t-extreme)<=1e-6]
@@ -116,6 +181,10 @@ def verify(root):
     baseline={}
     summary=[]
     residual=0.
+    edge_summary=[]
+    edges=w['records'][0]['edges']
+    need(len(edges)==744 and all(len(e)==2 and len(set(e))==2 and all(type(i) is int and 0<=i<362 for i in e) for e in edges) and len({tuple(sorted(e)) for e in edges})==744,'EDGE_TOPOLOGY')
+    baseline_edges={}
     for index,(row,ref,vertices) in enumerate(zip(rows,p["records"],w["records"])):
         mode=("hard","pre","in")[index//384]
         interp=("linear","smooth")[(index//192)%2]
@@ -129,6 +198,13 @@ def verify(root):
         original,b=baseline[sample]
         need(original==vertices["baseline"],"BASELINE_DRIFT")
         c=measure(vertices["corrected"],hulls[sample])
+        need(vertices["edges"]==edges,"EDGE_TOPOLOGY_DRIFT")
+        if sample not in baseline_edges:
+            baseline_edges[sample]=edge_screen(original,edges,hulls[sample],regions[sample])
+        if index%192==0:
+            edge_summary.append({"mode":mode,"interpolation":interp,"baseline":Counter(),"corrected":Counter()})
+        edge_summary[-1]["baseline"].update(baseline_edges[sample])
+        edge_summary[-1]["corrected"].update(edge_screen(vertices["corrected"],edges,hulls[sample],regions[sample]))
         residual=max(residual,compare(b,row["baseline"]),compare(c,row["corrected"]))
         if index%192==0:
             summary.append({"mode":mode,"interpolation":interp,"baseline_inside_samples":0,"corrected_inside_samples":0,"corrected_min_margin_m":math.inf})
@@ -143,7 +219,7 @@ def verify(root):
                 need(math.isfinite(claimed[k]) and abs(actual[k]-claimed[k])<=RESIDUAL,"SUMMARY_MARGIN")
             else:
                 need(actual[k]==claimed[k],"SUMMARY_COUNT")
-    return {"schema":"scp.r03.independent_signed_straw.v0","signed_packet_sha256":sha(raw),"poses":len(hulls),"rows":len(rows),"max_margin_residual_m":residual,"summary":summary,"physical_contact":"UNKNOWN","physical_or_activity_acceptance":False}
+    return {"schema":"scp.r03.independent_signed_straw.v0","signed_packet_sha256":sha(raw),"poses":len(hulls),"rows":len(rows),"max_margin_residual_m":residual,"summary":summary,"edge_screen":{"schema":"scp.r03.strict_interior_indexed_edges.v0","controls":edge_controls(),"semantics":"EPS_ERODED_SUPPORTING_HALFSPACES_SAMPLED_EDGES_ONLY","summary":edge_summary},"physical_contact":"UNKNOWN","physical_or_activity_acceptance":False}
 
 def controls():
     v=[(0.,0.,0.),(1.,0.,0.),(0.,1.,0.),(0.,0.,1.)]
@@ -168,8 +244,9 @@ def main():
     parser.add_argument("--self-test",action="store_true")
     args=parser.parse_args()
     count=controls()
+    edge_count=edge_controls()
     if args.self_test:
-        print(json.dumps({"negative_controls":count}))
+        print(json.dumps({"negative_controls":count,"edge_controls":edge_count}))
         return
     need(args.artifact is not None,"ARTIFACT_REQUIRED")
     result=verify(args.artifact)
