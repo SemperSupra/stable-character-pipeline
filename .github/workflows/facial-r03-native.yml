@@ -108,7 +108,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: c34e6dabee86b34c85a7df594dd9116746242929
+          ref: 4196d34573dcfc29b9c8a8f027f775d7239951e5
           path: pinned-scene
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -123,7 +123,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C pinned-scene rev-parse HEAD)" = c34e6dabee86b34c85a7df594dd9116746242929
+          test "$(git -C pinned-scene rev-parse HEAD)" = 4196d34573dcfc29b9c8a8f027f775d7239951e5
           test "$(git -C pinned-r04 rev-parse HEAD)" = 5ba7e7b6309e5dd3241e00d5c5df33aacd9411d5
           root="$RUNNER_TEMP/r03-scene-cue"
           fixture=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
