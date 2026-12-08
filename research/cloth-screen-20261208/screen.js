@@ -1,0 +1,61 @@
+// Original synthetic numerical controls only. No external data or dependencies.
+function clothCase(method, hz, iterations, collision, floor, n=6) {
+  const dt=1/hz, spacing=.06, z=.18, N=n*n, inv=[], p=[], v=[], rest=[], edges=[];
+  for(let y=0;y<n;y++) for(let x=0;x<n;x++){
+    p.push([x*spacing,y*spacing,z]); rest.push([x*spacing,y*spacing,z]); v.push([0,0,0]); inv.push(y===0&&(x===0||x===n-1)?0:1);
+    const i=y*n+x;
+    if(x>0)edges.push([i,i-1,spacing]);
+    if(y>0)edges.push([i,i-n,spacing]);
+    if(x>0&&y>0)edges.push([i,i-n-1,Math.SQRT2*spacing]);
+    if(x<n-1&&y>0)edges.push([i,i-n+1,Math.SQRT2*spacing]);
+  }
+  let penetration=0, strain=0, anchor=0;
+  const alpha=method==="xpbd"?0.00001/(dt*dt):0;
+  for(let step=0;step<Math.round(.6*hz);step++){
+    const prev=p.map(q=>q.slice()), lambda=edges.map(()=>0);
+    for(let i=0;i<N;i++) if(inv[i]) {v[i][2]-=9.81*dt; for(let k=0;k<3;k++)p[i][k]+=v[i][k]*dt;}
+    for(let it=0;it<iterations;it++){
+      edges.forEach(([i,j,L],e)=>{
+        const d=p[i].map((x,k)=>x-p[j][k]), len=Math.hypot(...d), w=inv[i]+inv[j];
+        if(!w||len<1e-12)return;
+        const C=len-L, dl=method==="xpbd"?(-C-alpha*lambda[e])/(w+alpha):(-.35*C/w);
+        lambda[e]+=dl;
+        for(let k=0;k<3;k++){const a=dl*d[k]/len;p[i][k]+=inv[i]*a;p[j][k]-=inv[j]*a;}
+      });
+      if(collision)for(let i=0;i<N;i++)if(inv[i])p[i][2]=Math.max(p[i][2],floor);
+    }
+    for(let i=0;i<N;i++){
+      if(!p[i].every(Number.isFinite))throw Error("nonfinite");
+      penetration=Math.max(penetration,floor-p[i][2]);
+      if(!inv[i])anchor=Math.max(anchor,Math.hypot(...p[i].map((a,k)=>a-rest[i][k])));
+      for(let k=0;k<3;k++)v[i][k]=.99*(p[i][k]-prev[i][k])/dt;
+    }
+    for(const [i,j,L] of edges)strain=Math.max(strain,Math.abs(Math.hypot(...p[i].map((x,k)=>x-p[j][k]))/L-1));
+  }
+  return {method,hz,iterations,collision,floor,n,penetration_m:penetration,max_edge_strain:strain,anchor_error_m:anchor,center_z_m:p[Math.floor(n/2)*n+Math.floor(n/2)][2]};
+}
+function cloth(){
+  const cases=[];
+  for(const method of ["pbd","xpbd"])for(const hz of [30,60,120])for(const iterations of [2,8])for(const floor of [.03,.08])cases.push(clothCase(method,hz,iterations,true,floor));
+  const negative=clothCase("xpbd",60,2,false,.08);
+  if(cases.length!==24||cases.some(x=>x.penetration_m>1e-12||x.anchor_error_m>1e-12||!Number.isFinite(x.max_edge_strain)))throw Error("positive oracle failed");
+  if(negative.penetration_m<=.001)throw Error("negative collision control failed");
+  return {lane:"cloth_screen",claim:"narrow synthetic flat-plane contact only; unequal stiffness semantics; not native cloth, NeDO or garment fit",design:"2 methods x 3 time steps x 2 iterations x 2 floor heights; fixed original grid; no performance ranking",cases,negative};
+}
+function geometry(){
+  const tri=[[-1,-1,0],[1,-1,0],[0,1,0]], sq=(a,b)=>a.reduce((s,x,k)=>s+(x-b[k])**2,0);
+  function segment(q,a,b){const d=b.map((x,k)=>x-a[k]),t=Math.min(1,Math.max(0,d.reduce((s,x,k)=>s+x*(q[k]-a[k]),0)/d.reduce((s,x)=>s+x*x,0)));return sq(q,a.map((x,k)=>x+t*d[k]));}
+  function nearest(q){if(q.length!==3||!q.every(Number.isFinite))throw Error("invalid point");const [x,y,z]=q;const u=(y+1)/2, v=(x+1-u)/2, w=1-u-v;if(Math.min(u,v,w)>=0)return Math.abs(z);return Math.sqrt(Math.min(...tri.map((a,i)=>segment(q,a,tri[(i+1)%3]))));}
+  const cases=[];
+  for(const y of [-1.25,-1,-.5,0,.5,1,1.25])for(const z of [-.04,0,.04]){
+    const q=[0,y,z],expected=Math.hypot(z,Math.max(0,-1-y,y-1)),surface=nearest(q),vertex=Math.sqrt(Math.min(...tri.map(a=>sq(q,a))));
+    if(Math.abs(surface-expected)>1e-12)throw Error("analytic oracle mismatch");
+    cases.push({q,surface_m:surface,nearest_vertex_m:vertex,expected_m:expected,vertex_abs_error_m:Math.abs(vertex-expected)});
+  }
+  let invalid=false;try{nearest([0,NaN,0]);}catch(e){invalid=true;}
+  if(!invalid||!cases.some(x=>x.vertex_abs_error_m>.5))throw Error("negative control failed");
+  return {lane:"geometry_screen",claim:"fixed triangle unsigned-distance analytic oracle only; not a signed body mesh, native collision or garment fit",design:"7 axial positions x 3 elevations",cases,invalid_rejected:invalid,vertex_false_precision_control:true};
+}
+const lane=process.argv[2];
+if(!["cloth","geometry"].includes(lane))throw Error("select cloth or geometry");
+console.log(JSON.stringify({node:process.version,...(lane==="cloth"?cloth():geometry())},null,2));

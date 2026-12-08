@@ -1,0 +1,9 @@
+# Original synthetic cloth/contact screening — 2026-12-08
+Research intake subordinate to numerical DLE #650. NeDO (https://github.com/zhojyu/nedo) and GarmentCode (https://github.com/maria-korosteleva/GarmentCode) are donors, NOT executed here. No private data, vendor code, weights or assets; no production adoption.
+
+TRIZ: fast approximate contact vs geometric fidelity (separate solver and independent geometric oracle); reusable garment vs morphology-specific deformation (parameterization, segmentation); accurate vs affordable dynamics (adaptive step/iteration budget). Two independently executable screening lanes, no dependency between them.
+
+- Cloth: original 6×6 point-mass patch, pinned corners, structural/shear constraints; PBD vs XPBD-style compliance, 30/60/120 Hz, 2/8 iterations, two floor heights, 24 cells. Observe post-step floor penetration, edge strain, fixed anchors, finite values; deliberately omit collision for negative control. Not equivalent calibration of material parameters, no self-collision, seams, bending, body geometry or native cloth qualification. No performance ranking or full N06 activation; N03/N04 dependencies preserved.
+- Geometry: fixed triangle, 7 axial points × 3 elevations, independent analytic reference distance; nearest vertex as falsifiable baseline; reject NaN. Unsigned distance only, not inside/outside or full N04 qualification.
+
+Commands: `node research/cloth-screen-20261208/screen.js cloth` and `node research/cloth-screen-20261208/screen.js geometry`. Independent jobs, standard public Ubuntu, five-minute limit, read-only token, no secrets, exact PR head, three-day JSON receipts. Human reads report; automation/agent use command/exit code and JSON. Next: review oracle, expand generic triangle and calibrated material/mesh cases; native Blender and actual donor/GPU inference require independent admission, pins and rights. No merge or release implied.
