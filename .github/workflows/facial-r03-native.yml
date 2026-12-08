@@ -214,11 +214,23 @@ jobs:
           python3 -O "$script" --artifact native-r03-artifact --fixture "$fixture" > "$RUNNER_TEMP/optimized_gate_readback.json"
           cmp native-r03-artifact/independent_gate_readback.json "$RUNNER_TEMP/optimized_gate_readback.json"
           cat native-r03-artifact/independent_gate_readback.json
+      - name: Independently admit crossed phase and anchor evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          script=qualification/facial_performance_r03_native/verify_continuous_gate.py
+          fixture=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          python3 "$script" --factorial --artifact native-r03-artifact --fixture "$fixture" > native-r03-artifact/independent_factorial_readback.json
+          python3 -O "$script" --factorial --artifact native-r03-artifact --fixture "$fixture" > "$RUNNER_TEMP/optimized_factorial_readback.json"
+          cmp native-r03-artifact/independent_factorial_readback.json "$RUNNER_TEMP/optimized_factorial_readback.json"
+          cat native-r03-artifact/independent_factorial_readback.json
       # Retain successful geometry admission independently of downstream media setup.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: r03-independent-geometry-readback
-          path: native-r03-artifact/independent_gate_readback.json
+          path: |
+            native-r03-artifact/independent_gate_readback.json
+            native-r03-artifact/independent_factorial_readback.json
           if-no-files-found: error
           retention-days: 2
       - name: Preflight independent FFprobe/FFmpeg on fresh critic runner
@@ -282,4 +294,5 @@ jobs:
             native-r03-artifact/independent_axis_readback.json
             native-r03-artifact/independent_interpolation_readback.json
             native-r03-artifact/independent_gate_readback.json
+            native-r03-artifact/independent_factorial_readback.json
           retention-days: 2
