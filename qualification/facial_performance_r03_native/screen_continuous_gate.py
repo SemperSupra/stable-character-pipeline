@@ -121,7 +121,7 @@ def factorial_controls(bounds):
     print("R03_FACTORIAL_MATH_PASS", 288000)
 
 
-def run(root, fixture, factorial=False):
+def run(root, fixture, factorial=False, vertex_witness=None):
     paths = {k: root/v for k,v in (
         ("blend","synthetic_face_r03.blend"),("axis","cap_axis_screen.json"),
         ("regional","cap_shaft_diagnostic.json"),("witness","evaluated_surface_observation.json"),
@@ -223,13 +223,14 @@ def run(root, fixture, factorial=False):
                 before=diagnostics(straw,lips,rig,jaw)
                 obj_world=low.matrix_world.copy()
                 dep=bpy.context.evaluated_depsgraph_get()
-                _,base,_=evaluated(low,dep)
+                _,base,base_triangles=evaluated(low,dep)
                 _,upper_base,_=evaluated(lips["upper"],dep)
                 w=gate_weights(sample,mode,bounds,interpolation)
                 for a,wa in zip(ANCHORS,w): keys[a].value=wa
                 bpy.context.view_layer.update()
                 dep=bpy.context.evaluated_depsgraph_get()
-                _,actual,_=evaluated(low,dep)
+                _,actual,actual_triangles=evaluated(low,dep)
+                require(base_triangles==actual_triangles,"GATE_TOPOLOGY_DRIFT")
                 _,upper,_=evaluated(lips["upper"],dep)
                 expected=[skin@(obj_world@(v+sum(((targets[a][i]-v)*wa for a,wa in zip(ANCHORS,w)),Vector((0.,0.,0.))))) for i,v in enumerate(rest)]
                 require(error(actual,expected)<=TOL and mod.show_viewport,"GATE_NATIVE_ORACLE")
@@ -244,6 +245,10 @@ def run(root, fixture, factorial=False):
                 last=displacement
                 strain=[abs((actual[i]-actual[j]).length/(base[i]-base[j]).length-1.) for i,j in edges if (base[i]-base[j]).length>1e-8]
                 require(bool(strain) and all(math.isfinite(x) for x in strain),"GATE_STRAIN")
+                if vertex_witness is not None:
+                    vertex_witness.append({"mode":mode,"interpolation":interpolation,"sample":sample,
+                                           "baseline":[list(v) for v in base],"corrected":[list(v) for v in actual],
+                                           "edges":[list(e) for e in edges]})
                 rows.append({"mode":mode,**({"interpolation":interpolation} if factorial else {}),"sample":sample,"weights":w,"correction_velocity_max_m_s":speed,
                              "max_edge_relative_change":max(strain),"baseline_lips":before["lips"],**row})
             finally:
@@ -274,10 +279,18 @@ def main():
         parser.add_argument("--"+name,type=Path,required=True)
     parser.add_argument("--factorial",action="store_true",help="Cross three phase envelopes with two internal interpolation functions")
     args=parser.parse_args(sys.argv[sys.argv.index("--")+1:])
-    result=run(args.artifact,args.fixture,args.factorial)
+    vertices=[] if args.factorial else None
+    result=run(args.artifact,args.fixture,args.factorial,vertices)
     with args.out.open("x",encoding="utf-8") as f:
         json.dump(result,f,indent=2,allow_nan=False)
         f.write("\n")
+    if vertices is not None:
+        witness={"schema":"scp.r03.factorial_vertex_witness.v0","packet_sha256":sha(args.out.read_bytes()),
+                 "coordinate_space":"world_m","sample_stride":500,"records":vertices,
+                 "physical_contact":"UNKNOWN","physical_or_activity_acceptance":False}
+        with (args.out.parent/"factorial_vertex_witness.json").open("x",encoding="utf-8") as f:
+            json.dump(witness,f,separators=(",",":"),allow_nan=False)
+            f.write("\n")
     print("R03_CONTINUOUS_GATE_SCREEN",len(result["records"]),json.dumps(result["summary"],allow_nan=False))
 
 
