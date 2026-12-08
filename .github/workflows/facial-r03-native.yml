@@ -112,6 +112,13 @@ jobs:
           root="$RUNNER_TEMP/facial-r03"
           xvfb-run -a python3 -u qualification/facial_performance_r03_native/screen_static_lip_key.py -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/static_lower_lip_key_screen.json"
           sha256sum "$root/static_lower_lip_key_screen.json"
+      - name: Replay three frozen lower-lip keys on held-out frames
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/facial-r03"
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/screen_interpolated_lip_key.py -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/interpolated_lower_lip_key_screen.json"
+          sha256sum "$root/interpolated_lower_lip_key_screen.json"
       - name: Save source-original short-lived native evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
