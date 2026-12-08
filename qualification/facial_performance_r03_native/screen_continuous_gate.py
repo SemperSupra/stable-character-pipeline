@@ -55,18 +55,23 @@ def smooth(t):
     return t*t*(3.-2.*t)
 
 
-def gate_weights(sample, mode, bounds):
+def gate_weights(sample, mode, bounds, interpolation=None):
     a,b,c,d = bounds
     require(type(sample) is int and 0 <= sample < 96000, "GATE_CLOCK")
     require(mode in ("hard","pre","in"), "GATE_MODE")
     require((a,b,c,d)==(24000,30000,42000,52000), "GATE_FIXTURE")
     s = max(ANCHORS[0], min(ANCHORS[-1], sample))
+    require(interpolation in (None, "linear", "smooth"), "ANCHOR_INTERPOLATION")
+    if interpolation is None:
+        interpolation = "linear" if mode == "hard" else "smooth"
     if mode == "hard":
         gain = float(a <= sample < c)
+    else:
+        start,full = (12000,a) if mode=="pre" else (a,b)
+        gain = smooth((sample-start)/(full-start))*smooth((d-sample)/(d-c))
+    if interpolation == "linear":
         return tuple(gain*x for x in weights(s))
-    start,full = (12000,a) if mode=="pre" else (a,b)
-    gain = smooth((sample-start)/(full-start))*smooth((d-sample)/(d-c))
-    # Smooth interpolation at internal anchors as well as phase transitions.
+    # Internal interpolation is independent of the phase envelope.
     for left,right in zip(ANCHORS,ANCHORS[1:]):
         if left <= s <= right:
             t = smooth((s-left)/(right-left))
@@ -94,7 +99,29 @@ def gate_controls(bounds):
     print("R03_GATE_MATH_PASS", "dense_samples_per_ramp",96000)
 
 
-def run(root, fixture):
+def factorial_controls(bounds):
+    # The envelope (sum of weights) must not change with anchor smoothing.
+    for mode in ("hard", "pre", "in"):
+        for sample in range(96000):
+            linear = gate_weights(sample, mode, bounds, "linear")
+            curved = gate_weights(sample, mode, bounds, "smooth")
+            require(min(linear+curved)>=0 and max(linear+curved)<=1.+1e-12, "FACTOR_WEIGHT_RANGE")
+            require(abs(sum(linear)-sum(curved))<1e-12, "FACTOR_ENVELOPE_CONFOUNDED")
+            require(gate_weights(sample, mode, bounds)==(linear if mode=="hard" else curved), "LEGACY_REPLAY")
+        for sample in ANCHORS:
+            require(gate_weights(sample, mode, bounds, "linear")==gate_weights(sample, mode, bounds, "smooth"), "FACTOR_ANCHOR_DRIFT")
+        require(gate_weights(32500, mode, bounds, "linear")!=gate_weights(32500, mode, bounds, "smooth"), "FACTOR_COLLAPSED")
+    require(sum(gate_weights(23999,"hard",bounds,"smooth"))==0 and sum(gate_weights(24000,"hard",bounds,"smooth"))==1, "HARD_GATE_RED_LOST")
+    try:
+        gate_weights(30000,"pre",bounds,"invalid")
+    except (ValueError,RuntimeError,AssertionError):
+        pass
+    else:
+        raise RuntimeError("INVALID_INTERPOLATION_ACCEPTED")
+    print("R03_FACTORIAL_MATH_PASS", 288000)
+
+
+def run(root, fixture, factorial=False):
     paths = {k: root/v for k,v in (
         ("blend","synthetic_face_r03.blend"),("axis","cap_axis_screen.json"),
         ("regional","cap_shaft_diagnostic.json"),("witness","evaluated_surface_observation.json"),
@@ -171,6 +198,8 @@ def run(root, fixture):
     from phase_schedule import lip_bounds
     bounds = lip_bounds(json.loads(source))
     gate_controls(bounds)
+    if factorial:
+        factorial_controls(bounds)
     prior = root/"interpolated_lower_lip_key_screen.json"
     previous = json.loads(prior.read_bytes())
     require(previous["input_sha256"]=={k:sha(v) for k,v in raw.items()}
@@ -182,7 +211,8 @@ def run(root, fixture):
     rows=[]
     # 96 Hz (500 source samples): measure the actual evaluated mesh and the
     # correction-induced displacement separately from baseline animation.
-    for mode in ("hard","pre","in"):
+    treatments = [(mode, interpolation) for mode in ("hard","pre","in") for interpolation in ("linear","smooth")] if factorial else [(mode,None) for mode in ("hard","pre","in")]
+    for mode,interpolation in treatments:
         last=None
         for sample in range(0,96000,500):
             scene.frame_set(sample//2000+1,subframe=(sample%2000)/2000.)
@@ -195,7 +225,7 @@ def run(root, fixture):
                 dep=bpy.context.evaluated_depsgraph_get()
                 _,base,_=evaluated(low,dep)
                 _,upper_base,_=evaluated(lips["upper"],dep)
-                w=gate_weights(sample,mode,bounds)
+                w=gate_weights(sample,mode,bounds,interpolation)
                 for a,wa in zip(ANCHORS,w): keys[a].value=wa
                 bpy.context.view_layer.update()
                 dep=bpy.context.evaluated_depsgraph_get()
@@ -214,7 +244,7 @@ def run(root, fixture):
                 last=displacement
                 strain=[abs((actual[i]-actual[j]).length/(base[i]-base[j]).length-1.) for i,j in edges if (base[i]-base[j]).length>1e-8]
                 require(bool(strain) and all(math.isfinite(x) for x in strain),"GATE_STRAIN")
-                rows.append({"mode":mode,"sample":sample,"weights":w,"correction_velocity_max_m_s":speed,
+                rows.append({"mode":mode,**({"interpolation":interpolation} if factorial else {}),"sample":sample,"weights":w,"correction_velocity_max_m_s":speed,
                              "max_edge_relative_change":max(strain),"baseline_lips":before["lips"],**row})
             finally:
                 neutral()
@@ -222,18 +252,18 @@ def run(root, fixture):
                 jaw.rotation_euler=rot
                 bpy.context.view_layer.update()
                 same(diagnostics(straw,lips,rig,jaw),original)
-    require(len(rows)==576,"GATE_COVERAGE")
+    require(len(rows)==192*len(treatments),"GATE_COVERAGE")
     require(all(path.read_bytes()==raw[k] for k,path in paths.items()) and fixture.read_bytes()==source and prior.read_bytes()==prior_raw,"GATE_INPUT_MUTATED")
     summary=[]
-    for mode in ("hard","pre","in"):
-        group=[r for r in rows if r["mode"]==mode]
+    for mode,interpolation in treatments:
+        group=[r for r in rows if r["mode"]==mode and (not factorial or r["interpolation"]==interpolation)]
         phase=[r for r in group if bounds[0]<=r["sample"]<bounds[2]]
-        summary.append({"mode":mode,"worst_lower_cap_m":max(r["lips"]["lower"]["region_sampled_min_m"]["mouth_cap"] for r in phase),
+        summary.append({"mode":mode,**({"interpolation":interpolation} if factorial else {}),"worst_lower_cap_m":max(r["lips"]["lower"]["region_sampled_min_m"]["mouth_cap"] for r in phase),
                         "lower_cap_candidate_samples":sum(r["lips"]["lower"]["region_overlap_candidate_counts"]["mouth_cap"]>0 for r in phase),
                         "lower_shaft_candidate_samples":sum(r["lips"]["lower"]["region_overlap_candidate_counts"]["shaft"]>0 for r in group),
                         "peak_correction_velocity_m_s":max(r["correction_velocity_max_m_s"] for r in group if r["correction_velocity_max_m_s"] is not None),
                         "peak_relative_edge_change":max(r["max_edge_relative_change"] for r in group)})
-    return {"schema":"scp.r03.continuous_gate_screen.v0","input_sha256":{**{k:sha(v) for k,v in raw.items()},"interpolated":sha(prior_raw)},
+    return {"schema":"scp.r03.envelope_anchor_factorial.v0" if factorial else "scp.r03.continuous_gate_screen.v0","input_sha256":{**{k:sha(v) for k,v in raw.items()},"interpolated":sha(prior_raw)},
             "fixture_sha256":sha(source),"sample_stride":500,"records":rows,"summary":summary,
             "physical_contact":"UNKNOWN","treatment_selected":False,"physical_or_activity_acceptance":False}
 
@@ -242,8 +272,9 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ("artifact","fixture","out"):
         parser.add_argument("--"+name,type=Path,required=True)
+    parser.add_argument("--factorial",action="store_true",help="Cross three phase envelopes with two internal interpolation functions")
     args=parser.parse_args(sys.argv[sys.argv.index("--")+1:])
-    result=run(args.artifact,args.fixture)
+    result=run(args.artifact,args.fixture,args.factorial)
     with args.out.open("x",encoding="utf-8") as f:
         json.dump(result,f,indent=2,allow_nan=False)
         f.write("\n")
