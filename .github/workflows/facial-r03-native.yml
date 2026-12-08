@@ -190,6 +190,16 @@ jobs:
           python3 -O "$script" --artifact native-r03-artifact --fixture "$fixture" > "$RUNNER_TEMP/optimized_interpolation_readback.json"
           cmp native-r03-artifact/independent_interpolation_readback.json "$RUNNER_TEMP/optimized_interpolation_readback.json"
           cat native-r03-artifact/independent_interpolation_readback.json
+      - name: Independently admit continuous corrective gate evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          script=qualification/facial_performance_r03_native/verify_continuous_gate.py
+          fixture=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          python3 "$script" --artifact native-r03-artifact --fixture "$fixture" > native-r03-artifact/independent_gate_readback.json
+          python3 -O "$script" --artifact native-r03-artifact --fixture "$fixture" > "$RUNNER_TEMP/optimized_gate_readback.json"
+          cmp native-r03-artifact/independent_gate_readback.json "$RUNNER_TEMP/optimized_gate_readback.json"
+          cat native-r03-artifact/independent_gate_readback.json
       - name: Install independent FFprobe/FFmpeg on fresh critic runner
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Verify real H264 decode, unique pixels, animated GLB and source-clock provenance
@@ -237,4 +247,5 @@ jobs:
             native-r03-artifact/independent_regional_readback.json
             native-r03-artifact/independent_axis_readback.json
             native-r03-artifact/independent_interpolation_readback.json
+            native-r03-artifact/independent_gate_readback.json
           retention-days: 2
