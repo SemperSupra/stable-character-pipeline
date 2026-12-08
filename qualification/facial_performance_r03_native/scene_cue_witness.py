@@ -89,6 +89,28 @@ def rejected(fn, code):
     else:
         raise ValueError("NEGATIVE_FALSE_PASS:" + code)
 
+def exact_manifest(rows, actor, cue_sha):
+    # Explicit Go struct field order/defaults for this restricted ASCII fixture.
+    # This is not a general cross-language canonical JSON implementation.
+    return {"schema":"scene_audio.v2","id":"r03_calibration",
+         "classification":PUBLIC,"duration_ms":2000,"sample_rate_hz":RATE,
+         "channels":1,"tracks":[{"id":"calibration","category":"effects",
+         "asset":"cue.wav","sha256":cue_sha,"start_ms":0,"offset_ms":0,
+         "duration_ms":2000,"gain_db":0,"fade_in_ms":0,"fade_out_ms":0}],
+         "events":[{"id":a["id"],"track_id":"calibration","entity_id":actor,
+         "kind":"calibration","time_ms":a["sample"]//48,"time_sample":a["sample"],
+         "position_m":[0,0,0]} for a in rows]}
+
+def manifest_binding(manifest, receipt, rows, actor, cue_sha):
+    expected = exact_manifest(rows, actor, cue_sha)
+    # Strict integer types: bool and float must not alias an exact sample.
+    need(manifest == expected and all(type(e["time_sample"]) is int
+         and type(e["time_ms"]) is int for e in manifest["events"]),
+         "EXACT_EVENT_METADATA")
+    digest = hashlib.sha256(json.dumps(expected, separators=(",",":"),
+         ensure_ascii=True).encode("ascii")).hexdigest()
+    need(receipt["manifest_sha256"] == digest, "EXACT_MANIFEST_RECEIPT")
+
 def prepare(fixture_path, native_path, video, root):
     fixture, native = load(fixture_path), load(native_path)
     rows = anchors(fixture)
@@ -104,16 +126,7 @@ def prepare(fixture_path, native_path, video, root):
         w.setparams((1,2,RATE,TOTAL,"NONE","not compressed"))
         w.writeframes(pcm)
     support(pcm, rows)
-    # scene_audio.v1 uses integer milliseconds. Never round a nonrepresentable
-    # source anchor; its actual PCM marker remains in the source-bound cue plan.
-    exact_ms = [a for a in rows if a["sample"] % 48 == 0]
-    write(root/"manifest.json", {"schema":"scene_audio.v1","id":"r03_calibration",
-         "classification":PUBLIC,"duration_ms":2000,"sample_rate_hz":RATE,
-         "channels":1,"tracks":[{"id":"calibration","category":"effects",
-         "asset":"cue.wav","sha256":sha(cue_file),"start_ms":0,"duration_ms":2000}],
-         "events":[{"id":a["id"],"track_id":"calibration","entity_id":fixture["actor"],
-         "kind":"calibration","time_ms":a["sample"]//48,"position_m":[0,0,0]}
-         for a in exact_ms]})
+    write(root/"manifest.json", exact_manifest(rows, fixture["actor"], sha(cue_file)))
     write(root/"plan.json", {"fixture_sha256":sha(fixture_path),
          "native_manifest_sha256":sha(native_path),"video_sha256":sha(video),
          "cue_sha256":sha(cue_file),"anchors":rows,
@@ -133,6 +146,23 @@ def verify(fixture_path, native_path, video, root):
     need(receipt["schema"]=="scene_audio.receipt.v1" and receipt["scene_id"]=="r03_calibration"
          and receipt["classification"]==PUBLIC and receipt["output_sha256"]==sha(root/"mixed.wav")
          and receipt["assets"][0]["sha256"]==plan["cue_sha256"],"MIX_BINDING")
+    manifest=load(root/"manifest.json")
+    manifest_binding(manifest,receipt,rows,fixture["actor"],plan["cue_sha256"])
+    # The old v1 metadata omits the nonintegral millisecond anchors.
+    old=copy.deepcopy(manifest)
+    old["schema"]="scene_audio.v1"
+    old["events"]=[e for e in old["events"] if e["time_sample"]%48==0]
+    for e in old["events"]:
+        del e["time_sample"]
+    rejected(lambda:manifest_binding(old,receipt,rows,fixture["actor"],plan["cue_sha256"]),
+             "EXACT_EVENT_METADATA")
+    shifted=copy.deepcopy(manifest)
+    shifted["events"][0]["time_sample"]+=1
+    rejected(lambda:manifest_binding(shifted,receipt,rows,fixture["actor"],plan["cue_sha256"]),
+             "EXACT_EVENT_METADATA")
+    wrong_receipt=copy.deepcopy(receipt);wrong_receipt["manifest_sha256"]="0"*64
+    rejected(lambda:manifest_binding(manifest,wrong_receipt,rows,fixture["actor"],plan["cue_sha256"]),
+             "EXACT_MANIFEST_RECEIPT")
     observation=load(root/"observation.json")
     video_check(observation,plan["video_sha256"])
     pcm=subprocess.check_output(["ffmpeg","-nostdin","-v","error","-i",
@@ -150,7 +180,9 @@ def verify(fixture_path, native_path, video, root):
          "unrepresentable_integer_ms":plan["unrepresentable_integer_ms"],
          "independent_pixel_flags_at_anchors":[{"sample":a["sample"],
          "flags":observation["observations"][a["sample"]//2000]["observation_flags"]}
-         for a in rows],"negative_controls":4,
+         for a in rows],"negative_controls":7,
+         "exact_event_metadata_count":len(manifest["events"]),
+         "manifest_sha256":receipt["manifest_sha256"],
          "physical_or_activity_acceptance":False,"independent_actor_admission":False}))
 
 def main():
