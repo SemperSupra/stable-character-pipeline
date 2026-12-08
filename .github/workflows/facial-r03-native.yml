@@ -52,13 +52,20 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/facial-r03" "$RUNNER_TEMP/bpy-wheels"
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends xvfb ffmpeg libegl1 libgl1 libopengl0 libglx-mesa0 libosmesa6
-          python3 -m pip download --disable-pip-version-check --no-deps --only-binary=:all: --dest "$RUNNER_TEMP/bpy-wheels" 'bpy==4.5.0'
+          # Reuse the already-qualified observer provisioning pattern; retain all native gates.
+          if ! timeout --kill-after=10s 240s sudo bash -c 'apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update -qq && apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 install -y --no-install-recommends xvfb ffmpeg libegl1 libgl1 libopengl0 libglx-mesa0 libosmesa6'; then
+            echo '::error::NATIVE_PACKAGE_PROVISION_FAILED: bounded package installation failed'
+            exit 1
+          fi
+          ffmpeg -version
+          ffprobe -version
+          xvfb-run -a true
+          echo NATIVE_SYSTEM_TOOLS_READY
+          timeout --kill-after=10s 240s python3 -m pip download --timeout 20 --retries 1 --disable-pip-version-check --no-deps --only-binary=:all: --dest "$RUNNER_TEMP/bpy-wheels" 'bpy==4.5.0'
           test "$(find "$RUNNER_TEMP/bpy-wheels" -name 'bpy-4.5.0*.whl' | wc -l)" -eq 1
           sha256sum "$RUNNER_TEMP/bpy-wheels"/bpy-4.5.0*.whl > "$RUNNER_TEMP/facial-r03/bpy_wheel_sha256.txt"
           printf '%s  %s\n' '666c9355869eb7025a3f771339f7871f55430ce89491a505d48dc96477430a8c' "$(find "$RUNNER_TEMP/bpy-wheels" -name 'bpy-4.5.0*.whl' | head -1)" | sha256sum --check
-          python3 -m pip install --disable-pip-version-check --no-cache-dir "$RUNNER_TEMP"/bpy-wheels/bpy-4.5.0*.whl
+          timeout --kill-after=10s 240s python3 -m pip install --timeout 20 --retries 1 --disable-pip-version-check --no-cache-dir "$RUNNER_TEMP"/bpy-wheels/bpy-4.5.0*.whl
           xvfb-run -a python3 -c 'import bpy; print("BLENDER_PYPI_RUNTIME",bpy.app.version_string); assert bpy.app.version[:3]==(4,5,0)'
           echo 'PIP_BPY_4.5.0_RESEARCH_FALLBACK_AFTER_OFFICIAL_5.2.4_HTTP403' > "$RUNNER_TEMP/facial-r03/native_runtime_selection.txt"
       - name: Produce real editable face scene, GLB, 48 native frames and multiview
