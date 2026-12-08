@@ -200,8 +200,28 @@ jobs:
           python3 -O "$script" --artifact native-r03-artifact --fixture "$fixture" > "$RUNNER_TEMP/optimized_gate_readback.json"
           cmp native-r03-artifact/independent_gate_readback.json "$RUNNER_TEMP/optimized_gate_readback.json"
           cat native-r03-artifact/independent_gate_readback.json
-      - name: Install independent FFprobe/FFmpeg on fresh critic runner
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+      # Retain successful geometry admission independently of downstream media setup.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r03-independent-geometry-readback
+          path: native-r03-artifact/independent_gate_readback.json
+          if-no-files-found: error
+          retention-days: 2
+      - name: Preflight independent FFprobe/FFmpeg on fresh critic runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ffmpeg -version >/dev/null 2>&1 && ffprobe -version >/dev/null 2>&1; then
+            echo MEDIA_TOOLS_PREINSTALLED
+          else
+            echo MEDIA_TOOLS_INSTALL_REQUIRED
+            if ! timeout --kill-after=10s 240s sudo bash -c 'apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update -qq && apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 install -y --no-install-recommends ffmpeg'; then
+              echo '::error::MEDIA_TOOL_PROVISION_FAILED: bounded package installation failed'
+              exit 1
+            fi
+          fi
+          ffmpeg -version
+          ffprobe -version
       - name: Verify real H264 decode, unique pixels, animated GLB and source-clock provenance
         shell: bash
         run: |
