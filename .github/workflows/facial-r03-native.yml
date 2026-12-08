@@ -126,6 +126,13 @@ jobs:
           root="$RUNNER_TEMP/facial-r03"
           xvfb-run -a python3 -u qualification/facial_performance_r03_native/screen_continuous_gate.py -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/continuous_gate_screen.json"
           sha256sum "$root/continuous_gate_screen.json"
+      - name: Cross phase envelope and internal interpolation independently
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/facial-r03"
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/screen_continuous_gate.py -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/envelope_anchor_factorial.json" --factorial
+          sha256sum "$root/envelope_anchor_factorial.json"
       - name: Save source-original short-lived native evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
