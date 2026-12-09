@@ -1,0 +1,116 @@
+name: Source-safe garment engine donor and layer preflight
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/garment-provider-bakeoff-20261209.yml'
+      - 'research/garment-provider-bakeoff-20261209/**'
+permissions:
+  contents: read
+jobs:
+  analytic-layer-oracle:
+    name: Original synthetic multilayer geometry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Confirm source revision and run original Go controls
+        working-directory: research/garment-provider-bakeoff-20261209
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          go version
+          go test -count=1 -v ./...
+          go vet ./...
+
+  formfabric-assistant:
+    name: FormFabric pinned Python pattern assistant
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Fetch exact public upstream commit without credentials
+        env:
+          DONOR_SHA: 6f2bc5e477f7dbdeae3f6e63ca01156b8ab584f8
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/formfabric"
+          git init -q "$d"
+          git -C "$d" fetch -q --no-tags --depth=1 https://github.com/nodemode-dev/formfabric.git "$DONOR_SHA"
+          git -C "$d" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$d" rev-parse HEAD)" = "$DONOR_SHA"
+          grep -q 'Apache License' "$d/LICENSE"
+          python3 -m compileall -q "$d/python/formfabric/assist" "$d/manual-cmd/main.py"
+          echo "PINNED_DONOR_SHA=$DONOR_SHA"
+      - name: Run semantic pattern and adverse-interface controls
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/formfabric"
+          python3 manual-cmd/main.py list sizes --json > "$RUNNER_TEMP/formfabric-catalog.json"
+          python3 manual-cmd/main.py size --category women_tops --height 170 --chest 90 --waist 72 --hip 94 --json > "$RUNNER_TEMP/formfabric-size.json"
+          python3 manual-cmd/main.py pattern skirt --who women --size M --height 170 --waist 72 --hip 94 --json > "$RUNNER_TEMP/formfabric-pattern.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          d=Path(os.environ['RUNNER_TEMP'])
+          for name in ('catalog','size','pattern'):
+              data=json.loads((d/f'formfabric-{name}.json').read_text())
+              assert data and isinstance(data,(dict,list)),name
+              print('NATIVE_FORMFABRIC_JSON',name,type(data).__name__)
+          PY
+          if python3 manual-cmd/main.py size --category nonsense --json > "$RUNNER_TEMP/invalid.out" 2>&1; then
+            echo 'RED: invalid category was accepted'; exit 1
+          fi
+          if python3 manual-cmd/main.py pattern skirt --who women --waist -1 --json > "$RUNNER_TEMP/invalid-waist.out" 2>&1; then
+            echo 'RED: invalid body measurement was accepted'; exit 1
+          fi
+          sha256sum "$RUNNER_TEMP"/formfabric-*.json
+          echo 'Scope: public upstream standalone Python assistant only; NOT real 3D pattern sewing/drape.'
+
+  fashioncraft-cpu:
+    name: FashionCraft pinned no-GPU reference solver
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - name: Fetch exact public upstream commit without credentials
+        env:
+          DONOR_SHA: b9f9be7bf355fc027e6ee4cd750047cbc7cb304f
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/fashioncraft"
+          git init -q "$d"
+          git -C "$d" fetch -q --no-tags --depth=1 https://github.com/opopina/fashioncraft.git "$DONOR_SHA"
+          git -C "$d" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$d" rev-parse HEAD)" = "$DONOR_SHA"
+          grep -q 'MIT License' "$d/LICENSE"
+          test -f "$d/THIRD_PARTY_NOTICES.md"
+          rustc --version
+          cargo --version
+          echo "PINNED_DONOR_SHA=$DONOR_SHA"
+      - name: Actual headless CPU cloth simulation and hostile CLI
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/fashioncraft"
+          timeout 660s cargo run --locked --no-default-features --bin fashioncraft-reference -- --headless --steps 3 --threads 1 --output "$RUNNER_TEMP/fc-out"
+          python3 - <<'PY'
+          import json, math, os
+          from pathlib import Path
+          d=Path(os.environ['RUNNER_TEMP'])/'fc-out'
+          s=json.loads((d/'summary.json').read_text())
+          rows=[json.loads(line) for line in (d/'metrics.jsonl').read_text().splitlines() if line.strip()]
+          assert s['backend']=='cpu-f64' and s['gpu_initialized'] is False
+          assert s['steps']==len(rows)==3 and 0<=s['converged_steps']<=3
+          assert math.isfinite(s['max_vertex_penetration_m'])
+          assert (d/'cloth.obj').stat().st_size>100
+          print('NATIVE_FASHIONCRAFT_CPU',json.dumps({'steps':s['steps'],'converged_steps':s['converged_steps'],'max_vertex_penetration_m':s['max_vertex_penetration_m']},sort_keys=True))
+          PY
+          if target/debug/fashioncraft-reference --headless --threads 0 --steps 1 --output "$RUNNER_TEMP/should-not-exist" > "$RUNNER_TEMP/fc-invalid.out" 2>&1; then
+            echo 'RED: zero CPU threads accepted'; exit 1
+          fi
+          sha256sum "$RUNNER_TEMP/fc-out/summary.json" "$RUNNER_TEMP/fc-out/cloth.obj"
+          echo 'Scope: CPU FEM smoke only; not calibrated garment/material or runtime/UI/agent interface acceptance.'
