@@ -248,7 +248,8 @@ def run(root, fixture, factorial=False, vertex_witness=None):
                 if vertex_witness is not None:
                     vertex_witness.append({"mode":mode,"interpolation":interpolation,"sample":sample,
                                            "baseline":[list(v) for v in base],"corrected":[list(v) for v in actual],
-                                           "edges":[list(e) for e in edges]})
+                                           "edges":[list(e) for e in edges],
+                                           "triangles":[list(t) for t in actual_triangles]})
                 rows.append({"mode":mode,**({"interpolation":interpolation} if factorial else {}),"sample":sample,"weights":w,"correction_velocity_max_m_s":speed,
                              "max_edge_relative_change":max(strain),"baseline_lips":before["lips"],**row})
             finally:

@@ -154,6 +154,94 @@ def edge_controls():
     need(run((-1,.5,.5),(2,.5,.5))["boundary_shaft"]==2,"TWO_ENCOUNTERS")
     return 13
 
+# Sampled triangle/convex-proxy intersection in barycentric coordinates.
+# A positive parameter-space polygon with a strictly interior centroid is
+# a witness, not a penetration depth, force, swept test or collision solver.
+def triangle_hit(a,b,c):
+    polygon=[(0.,0.),(1.,0.),(0.,1.)]
+    for x,y,z in zip(a,b,c):
+        x,y,z=x+EPS,y+EPS,z+EPS
+        if min(x,y,z)>=0:
+            return False
+        if max(x,y,z)<0:
+            continue
+        def value(p):
+            u,v=p
+            return x+(y-x)*u+(z-x)*v
+        clipped=[]
+        prev=polygon[-1]
+        vp=value(prev)
+        for curr in polygon:
+            vc=value(curr)
+            if (vp<=0)!=(vc<=0):
+                t=vp/(vp-vc)
+                clipped.append(tuple(k+t*(l-k) for k,l in zip(prev,curr)))
+            if vc<=0:
+                clipped.append(curr)
+            prev,vp=curr,vc
+        polygon=clipped
+        if len(polygon)<3:
+            return False
+    area2=abs(math.fsum(p[0]*q[1]-p[1]*q[0] for p,q in zip(polygon,polygon[1:]+polygon[:1])))
+    if area2<=1e-14:
+        return False
+    u,v=(math.fsum(p[i] for p in polygon)/len(polygon) for i in range(2))
+    return all(x+(y-x)*u+(z-x)*v+EPS<0 for x,y,z in zip(a,b,c))
+
+def validate_triangles(triangles,n):
+    need(0<len(triangles)<=4096,"TRIANGLE_COUNT")
+    need(all(len(t)==3 and len(set(t))==3 and all(type(i) is int and 0<=i<n for i in t) for t in triangles),"TRIANGLE_INDEX")
+    need(len({tuple(sorted(t)) for t in triangles})==len(triangles),"TRIANGLE_DUPLICATE")
+    need({i for t in triangles for i in t}==set(range(n)),"TRIANGLE_COVERAGE")
+
+def triangle_screen(points,triangles,support,bounds):
+    margins=[tuple(x*a+y*b+z*c+d for x,y,z,d in support)
+             for a,b,c in map(xyz,points)]
+    out=Counter(triangle_samples=0,hidden_triangle_samples=0,degenerate_candidates=0)
+    for i,j,k in triangles:
+        p,q,r=points[i],points[j],points[k]
+        if any(min(p[d],q[d],r[d])>=hi or max(p[d],q[d],r[d])<=lo
+               for d,(lo,hi) in enumerate(bounds)):
+            continue
+        a,b,c=margins[i],margins[j],margins[k]
+        if not triangle_hit(a,b,c):
+            continue
+        u=[q[d]-p[d] for d in range(3)]
+        v=[r[d]-p[d] for d in range(3)]
+        area2=math.sqrt(sum((u[d]*v[(d+1)%3]-u[(d+1)%3]*v[d])**2 for d in range(3)))
+        if area2<=1e-14:
+            out["degenerate_candidates"]+=1
+            continue
+        out["triangle_samples"]+=1
+        if all(clip_strict(s,t) is None for s,t in ((a,b),(b,c),(c,a))):
+            out["hidden_triangle_samples"]+=1
+    out["frames"]=int(out["triangle_samples"]>0)
+    out["hidden_frames"]=int(out["hidden_triangle_samples"]>0)
+    return out
+
+def triangle_controls():
+    h=[(1,0,0,-1),(-1,0,0,0),(0,1,0,-1),(0,-1,0,0),(0,0,1,-1),(0,0,-1,0)]
+    bounds=[(0.,1.)]*3
+    def run(p):
+        return triangle_screen(p,[(0,1,2)],h,bounds)
+    # Triangle encloses a cube slice; none of its boundary segments enter.
+    p=[(-2.,-2.,.5),(4.,-2.,.5),(-2.,4.,.5)]
+    need(run(p)["hidden_triangle_samples"]==1,"FACE_ONLY_INTERSECTION")
+    need(run(p)==run(p[::-1]),"FACE_WINDING_INVARIANCE")
+    need(run([(x,y,0.) for x,y,z in p])["triangle_samples"]==0,"FACE_BOUNDARY_ONLY")
+    need(run([(x,y,EPS/2) for x,y,z in p])["triangle_samples"]==0,"FACE_EPS_BAND")
+    need(run([(-2.,-2.,.5),(-1.,-2.,.5),(-2.,-1.,.5)])["triangle_samples"]==0,"FACE_MISS")
+    need(run([(.2,.2,.2),(.3,.2,.2),(.2,.3,.2)])["triangle_samples"]==1,"FACE_INSIDE")
+    need(run([(-1.,.5,.5),(.5,.5,.5),(2.,.5,.5)])["degenerate_candidates"]==1,"FACE_DEGENERATE")
+    validate_triangles([[0,1,2]],3)
+    for bad in ([[0,0,2]],[[0,1,3]],[[0,1,2],[2,1,0]],[]):
+        try:
+            validate_triangles(bad,3)
+        except ValueError:
+            continue
+        raise RuntimeError("INVALID_TRIANGLE_ACCEPTED")
+    return 11
+
 def compare(measured, claimed):
     keys=("strict_inside_vertices","boundary_band_vertices","outside_vertices","min_signed_plane_margin_m")
     need(set(claimed)==set(keys),"MEASURE_FIELDS")
@@ -189,6 +277,7 @@ def verify(root):
     props=d["prop_witness"]
     need([h["sample"] for h in props]==samples,"PROP_COVERAGE")
     hulls={}
+    bounds={}
     ends={}
     regions={}
     faces0=props[0]["triangles"]
@@ -197,6 +286,7 @@ def verify(root):
         z=h["local_z_m"]
         need(h["triangles"]==faces0 and len(z)==len(v) and all(type(t) in (int,float) and math.isfinite(t) for t in z),"PROP_TOPOLOGY")
         hulls[h["sample"]]=reconstruct(v,h["triangles"])
+        bounds[h["sample"]]=[(min(p[d] for p in v),max(p[d] for p in v)) for d in range(3)]
         regions[h["sample"]]=[
             "mouth_cap" if all(abs(z[i]-max(z))<=1e-6 for i in t)
             else "far_cap" if all(abs(z[i]-min(z))<=1e-6 for i in t)
@@ -213,6 +303,8 @@ def verify(root):
     edges=w['records'][0]['edges']
     need(len(edges)==744 and all(len(e)==2 and len(set(e))==2 and all(type(i) is int and 0<=i<362 for i in e) for e in edges) and len({tuple(sorted(e)) for e in edges})==744,'EDGE_TOPOLOGY')
     baseline_edges={}
+    baseline_triangles={}
+    triangle_summary=[]
     for index,(row,ref,vertices) in enumerate(zip(rows,p["records"],w["records"])):
         mode=("hard","pre","in")[index//384]
         interp=("linear","smooth")[(index//192)%2]
@@ -227,6 +319,16 @@ def verify(root):
         need(original==vertices["baseline"],"BASELINE_DRIFT")
         c=measure(vertices["corrected"],hulls[sample])
         need(vertices["edges"]==edges,"EDGE_TOPOLOGY_DRIFT")
+        triangles=vertices["triangles"]
+        if sample not in baseline_triangles:
+            validate_triangles(triangles,len(original))
+            baseline_triangles[sample]=(triangles,triangle_screen(original,triangles,hulls[sample],bounds[sample]))
+        base_topology,base_faces=baseline_triangles[sample]
+        need(triangles==base_topology,"TRIANGLE_TOPOLOGY_DRIFT")
+        if index%192==0:
+            triangle_summary.append({"mode":mode,"interpolation":interp,"baseline":Counter(),"corrected":Counter()})
+        triangle_summary[-1]["baseline"].update(base_faces)
+        triangle_summary[-1]["corrected"].update(triangle_screen(vertices["corrected"],triangles,hulls[sample],bounds[sample]))
         if sample not in baseline_edges:
             baseline_edges[sample]=edge_screen(original,edges,hulls[sample],regions[sample])
         if index%192==0:
@@ -247,7 +349,7 @@ def verify(root):
                 need(math.isfinite(claimed[k]) and abs(actual[k]-claimed[k])<=RESIDUAL,"SUMMARY_MARGIN")
             else:
                 need(actual[k]==claimed[k],"SUMMARY_COUNT")
-    return {"schema":"scp.r03.independent_signed_straw.v0","signed_packet_sha256":sha(raw),"poses":len(hulls),"rows":len(rows),"max_margin_residual_m":residual,"summary":summary,"edge_screen":{"schema":"scp.r03.strict_interior_indexed_edges.v0","controls":edge_controls(),"semantics":"EPS_ERODED_SUPPORTING_HALFSPACES_SAMPLED_EDGES_ONLY","directional_counts":"LEGACY_INDEX_ORDER_DIAGNOSTIC_ONLY","boundary_counts":"UNDIRECTED_NEAR_ACTIVE_REGION_SETS","region_tie_m":REGION_TIE_M,"summary":edge_summary},"physical_contact":"UNKNOWN","physical_or_activity_acceptance":False}
+    return {"schema":"scp.r03.independent_signed_straw.v0","signed_packet_sha256":sha(raw),"poses":len(hulls),"rows":len(rows),"max_margin_residual_m":residual,"summary":summary,"edge_screen":{"schema":"scp.r03.strict_interior_indexed_edges.v0","controls":edge_controls(),"semantics":"EPS_ERODED_SUPPORTING_HALFSPACES_SAMPLED_EDGES_ONLY","directional_counts":"LEGACY_INDEX_ORDER_DIAGNOSTIC_ONLY","boundary_counts":"UNDIRECTED_NEAR_ACTIVE_REGION_SETS","region_tie_m":REGION_TIE_M,"summary":edge_summary},"triangle_screen":{"schema":"scp.r03.sampled_triangle_interior.v0","controls":triangle_controls(),"semantics":"EPS_ERODED_CONVEX_PROXY_SAMPLED_TRIANGLES_ONLY","summary":triangle_summary},"physical_contact":"UNKNOWN","physical_or_activity_acceptance":False}
 
 def controls():
     v=[(0.,0.,0.),(1.,0.,0.),(0.,1.,0.),(0.,0.,1.)]
@@ -273,8 +375,9 @@ def main():
     args=parser.parse_args()
     count=controls()
     edge_count=edge_controls()
+    triangle_count=triangle_controls()
     if args.self_test:
-        print(json.dumps({"negative_controls":count,"edge_controls":edge_count}))
+        print(json.dumps({"negative_controls":count,"edge_controls":edge_count,"triangle_controls":triangle_count}))
         return
     need(args.artifact is not None,"ARTIFACT_REQUIRED")
     result=verify(args.artifact)
