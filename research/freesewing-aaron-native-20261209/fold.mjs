@@ -2,6 +2,7 @@ import { Aaron } from '@freesewing/aaron'
 import { pluginTheme } from '@freesewing/plugin-theme'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { curvePlan } from './curve_refine.mjs'
 import { req, hash, base, dist, pxy, signedArea, integralArea, flatten, extract, triangulate } from './semantic.mjs'
 const eq=(a,b)=>dist(a,b)<1e-7
 const names=['fold','hem','side','armhole','shoulder','neck']
@@ -259,6 +260,11 @@ function draft(scale,chest,sa){
   const artifact={schema:'research.aaron.folded-seam-geometry.v1',units:'mm',source:'FreeSewing Aaron 4.10.2',
     treatments:{scale,chest,sa},front,back,arm,neck,seamPairs,cutline_status:'NOT_QUALIFIED',physical_fit_status:'NOT_RUN'}
   const encoded=JSON.stringify(artifact),decoded=JSON.parse(encoded)
+  if(process.argv.includes('--exact-curve-receipt')&&sa===0&&((scale===.9&&chest===.96)||(scale===1&&chest===1.04)||(scale===1.1&&chest===1.04))){
+    const plans=[6,12].map(cap=>curvePlan(front,back,seamPairs,cap,{splitAt,arc,arcNode}))
+    const payload=JSON.stringify({source_json:encoded,source_sha256:createHash('sha256').update(encoded).digest('hex'),plans})
+    console.log('EXACT_CURVE_PAIR '+payload)
+  }
   req(JSON.stringify(decoded)===encoded&&decoded.units==='mm','serialization roundtrip')
   for(const p of decoded.seamPairs)validatePair(p,decoded.front,decoded.back)
   for(const panel of [decoded.front,decoded.back]){
