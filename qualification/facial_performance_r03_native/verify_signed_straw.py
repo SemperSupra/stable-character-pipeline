@@ -194,6 +194,46 @@ def validate_triangles(triangles,n):
     need(len({tuple(sorted(t)) for t in triangles})==len(triangles),"TRIANGLE_DUPLICATE")
     need({i for t in triangles for i in t}==set(range(n)),"TRIANGLE_COVERAGE")
 
+def validate_temporal_topology(triangles, edges, n, reference):
+    # This fixture is an unchanged closed oriented synthetic lip shell.
+    # Do not generalize this gate to arbitrary open meshes or retopology.
+    validate_triangles(triangles,n)
+    need(triangles==reference,"CROSS_CLOCK_TRIANGLE_DRIFT")
+    directed=Counter((a,b) for t in triangles for a,b in zip(t,t[1:]+t[:1]))
+    need(all(count==1 and directed.get((b,a))==1 for (a,b),count in directed.items()),"LIP_SHELL_ORIENTATION")
+    undirected={tuple(sorted(e)) for e in directed}
+    need(all(tuple(sorted(e)) in undirected for e in edges),"NATIVE_EDGE_NOT_IN_TRIANGULATION")
+    graph=defaultdict(set)
+    for a,b in undirected:
+        graph[a].add(b)
+        graph[b].add(a)
+    seen={0}
+    pending=[0]
+    while pending:
+        for i in graph[pending.pop()]-seen:
+            seen.add(i)
+            pending.append(i)
+    need(len(seen)==n and n-len(undirected)+len(triangles)==2,"LIP_SHELL_TOPOLOGY")
+    return len(undirected)
+
+def temporal_topology_controls():
+    shell=[[0,2,1],[0,1,3],[0,3,2],[1,2,3]]
+    edges=[[0,1],[1,2],[2,0],[0,3],[1,3],[2,3]]
+    need(validate_temporal_topology(shell,edges,4,shell)==6,"SHELL_CONTROL")
+    bad=[
+        (shell[::-1],edges,4,shell),
+        (shell[:-1],edges,4,shell[:-1]),
+        ([shell[0][::-1]]+shell[1:],edges,4,[shell[0][::-1]]+shell[1:]),
+        (shell,edges+[[0,0]],4,shell),
+    ]
+    for args in bad:
+        try:
+            validate_temporal_topology(*args)
+        except ValueError:
+            continue
+        raise RuntimeError("INVALID_TEMPORAL_TOPOLOGY_ACCEPTED")
+    return 4
+
 def triangle_screen(points,triangles,support,bounds):
     margins=[tuple(x*a+y*b+z*c+d for x,y,z,d in support)
              for a,b,c in map(xyz,points)]
@@ -304,6 +344,9 @@ def verify(root):
     need(len(edges)==744 and all(len(e)==2 and len(set(e))==2 and all(type(i) is int and 0<=i<362 for i in e) for e in edges) and len({tuple(sorted(e)) for e in edges})==744,'EDGE_TOPOLOGY')
     baseline_edges={}
     baseline_triangles={}
+    reference_triangles=w["records"][0]["triangles"]
+    need(len(reference_triangles)==720,"NATIVE_TRIANGLE_COUNT")
+    triangulated_edges=validate_temporal_topology(reference_triangles,edges,362,reference_triangles)
     triangle_summary=[]
     for index,(row,ref,vertices) in enumerate(zip(rows,p["records"],w["records"])):
         mode=("hard","pre","in")[index//384]
@@ -321,7 +364,7 @@ def verify(root):
         need(vertices["edges"]==edges,"EDGE_TOPOLOGY_DRIFT")
         triangles=vertices["triangles"]
         if sample not in baseline_triangles:
-            validate_triangles(triangles,len(original))
+            need(triangles==reference_triangles,"CROSS_CLOCK_TRIANGLE_DRIFT")
             baseline_triangles[sample]=(triangles,triangle_screen(original,triangles,hulls[sample],bounds[sample]))
         base_topology,base_faces=baseline_triangles[sample]
         need(triangles==base_topology,"TRIANGLE_TOPOLOGY_DRIFT")
@@ -349,7 +392,7 @@ def verify(root):
                 need(math.isfinite(claimed[k]) and abs(actual[k]-claimed[k])<=RESIDUAL,"SUMMARY_MARGIN")
             else:
                 need(actual[k]==claimed[k],"SUMMARY_COUNT")
-    return {"schema":"scp.r03.independent_signed_straw.v0","signed_packet_sha256":sha(raw),"poses":len(hulls),"rows":len(rows),"max_margin_residual_m":residual,"summary":summary,"edge_screen":{"schema":"scp.r03.strict_interior_indexed_edges.v0","controls":edge_controls(),"semantics":"EPS_ERODED_SUPPORTING_HALFSPACES_SAMPLED_EDGES_ONLY","directional_counts":"LEGACY_INDEX_ORDER_DIAGNOSTIC_ONLY","boundary_counts":"UNDIRECTED_NEAR_ACTIVE_REGION_SETS","region_tie_m":REGION_TIE_M,"summary":edge_summary},"triangle_screen":{"schema":"scp.r03.sampled_triangle_interior.v0","controls":triangle_controls(),"semantics":"EPS_ERODED_CONVEX_PROXY_SAMPLED_TRIANGLES_ONLY","summary":triangle_summary},"physical_contact":"UNKNOWN","physical_or_activity_acceptance":False}
+    return {"schema":"scp.r03.independent_signed_straw.v0","signed_packet_sha256":sha(raw),"poses":len(hulls),"rows":len(rows),"max_margin_residual_m":residual,"summary":summary,"edge_screen":{"schema":"scp.r03.strict_interior_indexed_edges.v0","controls":edge_controls(),"semantics":"EPS_ERODED_SUPPORTING_HALFSPACES_SAMPLED_EDGES_ONLY","directional_counts":"LEGACY_INDEX_ORDER_DIAGNOSTIC_ONLY","boundary_counts":"UNDIRECTED_NEAR_ACTIVE_REGION_SETS","region_tie_m":REGION_TIE_M,"summary":edge_summary},"triangle_screen":{"schema":"scp.r03.sampled_triangle_interior.v0","controls":triangle_controls(),"temporal_topology_controls":temporal_topology_controls(),"fixed_topology":{"vertices":362,"native_edges":744,"triangles":720,"triangulated_edges":triangulated_edges,"ordered_clock_rows":len(rows)},"semantics":"EPS_ERODED_CONVEX_PROXY_SAMPLED_TRIANGLES_ONLY","summary":triangle_summary},"physical_contact":"UNKNOWN","physical_or_activity_acceptance":False}
 
 def controls():
     v=[(0.,0.,0.),(1.,0.,0.),(0.,1.,0.),(0.,0.,1.)]
@@ -376,8 +419,9 @@ def main():
     count=controls()
     edge_count=edge_controls()
     triangle_count=triangle_controls()
+    topology_count=temporal_topology_controls()
     if args.self_test:
-        print(json.dumps({"negative_controls":count,"edge_controls":edge_count,"triangle_controls":triangle_count}))
+        print(json.dumps({"negative_controls":count,"edge_controls":edge_count,"triangle_controls":triangle_count,"temporal_topology_controls":topology_count}))
         return
     need(args.artifact is not None,"ARTIFACT_REQUIRED")
     result=verify(args.artifact)
