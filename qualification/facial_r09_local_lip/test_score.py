@@ -51,5 +51,4 @@ class SourceGuardTests(unittest.TestCase):
    receipt.write_text(json.dumps(x))
    with self.assertRaisesRegex(ValueError,"ORIGINAL_58_AND_722_GEOMETRY_RED_NOT_REPRODUCED"):
     audit_actor("lumen",copied)
- if True:pass
 if __name__=="__main__":unittest.main()
