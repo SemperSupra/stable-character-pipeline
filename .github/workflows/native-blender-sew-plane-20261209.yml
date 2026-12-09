@@ -1,0 +1,41 @@
+name: Native Blender original sewing and plane contact
+on:
+  pull_request:
+    paths:
+      - 'research/native-blender-sew-plane-20261209/**'
+      - '.github/workflows/native-blender-sew-plane-20261209.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    name: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [sewing, floor]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Acquire native distro Blender
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          sha256sum research/native-blender-sew-plane-20261209/screen.py
+          sudo apt-get -qq update
+          version="$(apt-cache policy blender | awk '/Candidate:/ {print $2; exit}')"
+          test -n "$version" && test "$version" != "(none)"
+          echo "BLENDER_PACKAGE_VERSION=$version"
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -y -qq install --no-install-recommends "blender=$version"
+          dpkg-query -W blender
+          blender --version | head -n 4
+          sha256sum "$(command -v blender)"
+      - name: Native source-safe modifier DOE
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          blender -b -t 2 --python-exit-code 12 --python research/native-blender-sew-plane-20261209/screen.py -- "$LANE"
