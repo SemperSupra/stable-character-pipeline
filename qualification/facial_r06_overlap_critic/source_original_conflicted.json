@@ -1,0 +1,153 @@
+{
+  "schema": "scp.r06.activity_observations.v0",
+  "rights": "ORIGINAL_SELF_AUTHORED_PUBLIC_SYNTHETIC",
+  "source_sha256": "43c4b515b8df4bb0304395fb34cb426e2e4707df62434116fc13c992aacb89cd",
+  "actor": "fictional_exertion_a",
+  "audio_hz": 48000,
+  "duration_samples": 96000,
+  "events": [
+    {
+      "id": "wake",
+      "label": "wake",
+      "start_sample": 0,
+      "end_sample": 18000,
+      "origin": "intent"
+    },
+    {
+      "id": "stretch",
+      "label": "stretch",
+      "start_sample": 12000,
+      "end_sample": 30000,
+      "origin": "intent"
+    },
+    {
+      "id": "pout",
+      "label": "pout",
+      "start_sample": 13000,
+      "end_sample": 35000,
+      "origin": "source_annotated"
+    },
+    {
+      "id": "breath_hold",
+      "label": "breath_hold",
+      "start_sample": 30000,
+      "end_sample": 55000,
+      "origin": "intent"
+    },
+    {
+      "id": "exertion",
+      "label": "exertion",
+      "start_sample": 30000,
+      "end_sample": 77000,
+      "origin": "source_annotated"
+    },
+    {
+      "id": "exhale",
+      "label": "exhale",
+      "start_sample": 50000,
+      "end_sample": 70000,
+      "origin": "inferred"
+    },
+    {
+      "id": "swallow",
+      "label": "swallow",
+      "start_sample": 60000,
+      "end_sample": 70000,
+      "origin": "inferred"
+    },
+    {
+      "id": "speech",
+      "label": "speech",
+      "start_sample": 64000,
+      "end_sample": 79000,
+      "origin": "inferred"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "text_wake",
+      "event_id": "wake",
+      "modality": "text",
+      "origin": "intent",
+      "role": "descriptor",
+      "sample": 0
+    },
+    {
+      "id": "pout_still",
+      "event_id": "pout",
+      "modality": "image",
+      "origin": "source_annotated",
+      "role": "instant",
+      "sample": 24000
+    },
+    {
+      "id": "pout_video_start",
+      "event_id": "pout",
+      "modality": "video",
+      "origin": "source_annotated",
+      "role": "interval_start",
+      "sample": 13000
+    },
+    {
+      "id": "exertion_video",
+      "event_id": "exertion",
+      "modality": "video",
+      "origin": "source_annotated",
+      "role": "instant",
+      "sample": 36000
+    },
+    {
+      "id": "exhale_audio",
+      "event_id": "exhale",
+      "modality": "audio",
+      "origin": "inferred",
+      "role": "interval_start",
+      "sample": 50000
+    },
+    {
+      "id": "swallow_audio",
+      "event_id": "swallow",
+      "modality": "audio",
+      "origin": "inferred",
+      "role": "instant",
+      "sample": 64000
+    },
+    {
+      "id": "speech_audio",
+      "event_id": "speech",
+      "modality": "audio",
+      "origin": "inferred",
+      "role": "interval_start",
+      "sample": 64000
+    }
+  ],
+  "constraints": [
+    {
+      "id": "breathe_mutex",
+      "kind": "mutex",
+      "a": "breath_hold",
+      "b": "exhale",
+      "reason": "Original fictional score requires exhalation after intentional breath-hold interval."
+    },
+    {
+      "id": "swallow_speech_mutex",
+      "kind": "mutex",
+      "a": "swallow",
+      "b": "speech",
+      "reason": "Original task score forbids speaking during its swallow phase."
+    },
+    {
+      "id": "wake_before_exertion",
+      "kind": "before",
+      "a": "wake",
+      "b": "exertion",
+      "reason": "Original activity score awakens before sport effort."
+    },
+    {
+      "id": "swallow_internal_support",
+      "kind": "direct_support",
+      "a": "swallow",
+      "reason": "Audio-only synthetic event cannot establish actual tongue and pharynx mechanics."
+    }
+  ]
+}
