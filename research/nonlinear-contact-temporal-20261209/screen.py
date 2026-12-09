@@ -275,9 +275,13 @@ def main():
     print(json.dumps(selector_experiment(lane),sort_keys=True,allow_nan=False))
     print("SELECTOR_END")
 # Fixed held-out target schedules: no future state or reference enters selection.
-def held_target(m,lane,frame):
+def held_target(m,lane,frame,aligned=False):
     z,s=({"ramp":([.15,.095,.095,-.08,-.08,.04],[0.,.006,.006,.02,.02,-.01]),
           "reversal":([.12,-.06,.02,-.12,.06,-.02],[0.,.018,.005,-.023,.014,0.])}[lane])
+    if aligned:
+        # Second frozen regime includes consecutive same-direction increments before pause/turn.
+        z,s=({"ramp":([.15,.10,.05,.05,-.09,-.09],[0.,.006,.012,.012,.02,.02]),
+              "reversal":([.12,.07,.02,-.12,.06,-.02],[0.,.006,.012,-.023,.014,0.])}[lane])
     out=[]
     for x,y,_ in m["rest"]:out.extend((x+s[frame]*y/((m["n"]-1)*.09),y,z[frame]))
     return out
@@ -300,7 +304,7 @@ def causal_choice(m,cold,t,history,targets,budget):
     if rp<rc:return pred,2,"gradient_admitted",audit
     return cold,2,"gradient_rejected",audit
 
-def held_experiment(lane):
+def held_experiment(lane,aligned=False):
     names=("cold","energy_selector","causal")
     records=[]
     for n in (4,5):
@@ -308,7 +312,7 @@ def held_experiment(lane):
             m=make(n,k,.4);prev_ref=None;ts=[]
             histories={(b,name):[] for b in (24,64,128) for name in names}
             for frame in range(6):
-                t=held_target(m,lane,frame);cold=project(m,t)
+                t=held_target(m,lane,frame,aligned);cold=project(m,t)
                 ref,rs=reference(m,t,prev_ref);prev_ref=ref
                 require(rs["reference_agreement"],"held reference disagreement")
                 for b in (24,64,128):
@@ -344,11 +348,26 @@ def held_experiment(lane):
         summary[str(b)]={name:dict(median_gap=statistics.median(x[name]["energy_gap"] for x in r),
            wins_vs_cold=sum(x[name]["energy_gap"]<x["cold"]["energy_gap"]-1e-12 for x in r),
            calls=sum(x[name]["total_calls"] for x in r),probes=sum(x[name]["probe_calls"] for x in r)) for name in names}
-    print("CAUSAL_HELD_BEGIN")
-    print(json.dumps(dict(lane=lane,scope="held-out prescribed quasi-static targets; causal feature and counted gradient probes, not physical integration",records=records,summary=summary,controls=2),allow_nan=False,sort_keys=True))
-    print("CAUSAL_HELD_END")
+    if aligned:
+        # Non-vacuous coverage: all frame-2 treatments are probed, first frame never is.
+        require(all(r["methods"]["causal"]["probe_calls"]==2 for r in records if r["frame"]==2),"aligned probe coverage")
+        require(all(r["methods"]["causal"]["probe_calls"]==0 for r in records if r["frame"]==0),"cold fallback coverage")
+        # An independently stationary target solution must be admitted; a translated poor
+        # projected candidate must be rejected under the same aligned target history.
+        t=held_target(m,lane,2,True);cold=project(m,t);ref,rs=reference(m,t,None)
+        target_history=[held_target(m,lane,i,True) for i in (0,1)]
+        _,cost,why,audit=causal_choice(m,cold,t,[ref,ref],target_history,24)
+        require(cost==2 and why=="gradient_admitted" and audit["predicted_kkt"]<audit["cold_kkt"],"positive gradient control")
+        bad=project(m,[v+1. for v in cold])
+        _,cost,why,audit=causal_choice(m,cold,t,[bad,bad],target_history,24)
+        require(cost==2 and why=="gradient_rejected" and audit["predicted_kkt"]>=audit["cold_kkt"],"negative gradient control")
+    mark="CAUSAL_ALIGNED" if aligned else "CAUSAL_HELD"
+    print(mark+"_BEGIN")
+    print(json.dumps(dict(lane=lane,scope="held-out prescribed quasi-static targets; causal feature and counted gradient probes, not physical integration",records=records,summary=summary,controls=4 if aligned else 2),allow_nan=False,sort_keys=True))
+    print(mark+"_END")
 
 if __name__=="__main__":
     main()
     held_experiment(sys.argv[1])
+    held_experiment(sys.argv[1],aligned=True)
 
