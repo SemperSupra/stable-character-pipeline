@@ -392,7 +392,112 @@ function jacobianScreen(){
   const badBudget=dynamic(heldInput,[0,1,2,.5,1.5],"xpbd",60,2,"forward",true,false);
   if(badBudget.steps*2===48||equalCases.length!==48||allocationContrasts.length!==32)throw Error("equal work coverage/control");
   const equalWork={claim:"equal constraint projection count only, not equal runtime or physical material calibration; frozen reference and held-out constant load",duration_s:duration,schedules,loads:equalLoads,sweeps:48,projections:432,cases:equalCases,contrasts:allocationContrasts,unequal_budget_control_sweeps:badBudget.steps*2};
-  return {equal_work_clock:equalWork,time_integrated_strip:dynamics,heldout_coupling:heldout,coupled_strip:strip,claim:"analytic four-free-point signed dihedral gradient; isolated differential and small-step tests only, not a coupled cloth solver or physical fit",cases,invalid_rejected:rejected,sign_mutation_detected:true};
+  // Exact damped free flight followed by an end-of-step constraint impulse.
+  // This is a split-integrator experiment, not an exact constrained solution.
+  const gammaClock=-60*Math.log(.99);
+  function flightCoefficients(t){
+    if(!Number.isFinite(t)||t<=0)throw Error("invalid flight duration");
+    const r=Math.exp(-gammaClock*t),tau=-Math.expm1(-gammaClock*t)/gammaClock;
+    return {r,tau,phi:(t-tau)/gammaClock};
+  }
+  function clockTrajectory(input,mass,method,hz,iterations,order,acceleration,mode,numeric=false){
+    if(!Number.isInteger(hz)||hz<30||hz%30!==0||!["legacy","exact_flight"].includes(mode))throw Error("invalid common clock or mode");
+    const dt=1/hz,steps=Math.round(duration*hz),c=flightCoefficients(dt),r=retention(hz);
+    let p=input.map(x=>x.slice()),v=p.map(()=>[0,0,0]),samples=[];
+    for(let n=0;n<steps;n++){
+      const before=p.map(x=>x.slice());
+      const predicted=p.map((x,i)=>mass[i]===0?x.slice():mode==="legacy"?
+        add(x,mul(add(v[i],mul(acceleration,dt)),dt)):
+        add(x,add(mul(v[i],c.tau),mul(acceleration,c.phi))));
+      const vf=v.map((x,i)=>mass[i]===0?[0,0,0]:add(mul(x,c.r),mul(acceleration,c.tau)));
+      p=heldSolve(predicted,mass,method,hz,iterations,order,true,numeric,{initialLambda:null}).points;
+      v=p.map((x,i)=>mass[i]===0?[0,0,0]:mode==="legacy"?
+        mul(sub(x,before[i]),r/dt):add(vf[i],mul(sub(x,predicted[i]),1/dt)));
+      if(![...p.flat(),...v.flat()].every(Number.isFinite))throw Error("nonfinite common-clock trajectory");
+      if(mass.some((w,i)=>w===0&&(norm(sub(p[i],input[i]))!==0||norm(v[i])!==0)))throw Error("pinned clock drift");
+      if((n+1)%(hz/30)===0)samples.push({t:(n+1)/hz,points:p.map(x=>x.slice()),velocities:v.map(x=>x.slice())});
+    }
+    if(samples.length!==6)throw Error("wrong common-clock count");
+    return {samples,points:p,velocities:v,projections:steps*iterations*(hinges.length+structural.length)};
+  }
+  function massCenter(p,mass){
+    const M=mass.reduce((a,w)=>a+1/w,0);
+    return mul(sum(p.map((x,i)=>mul(x,1/mass[i]))),1/M);
+  }
+  function shape(p,mass){
+    if(mass.some(w=>w===0))return p;
+    const c=massCenter(p,mass);return p.map(x=>sub(x,c));
+  }
+  function traceError(a,b,mass){
+    if(a.samples.length!==b.samples.length)throw Error("common-clock count mismatch");
+    const errors=a.samples.map((s,i)=>{
+      const t=b.samples[i];if(Math.abs(s.t-t.t)>1e-14)throw Error("clock sample mismatch");
+      const A=shape(s.points,mass),B=shape(t.points,mass);
+      return Math.sqrt(A.reduce((n,x,j)=>n+dot(sub(x,B[j]),sub(x,B[j])),0)/A.length);
+    });
+    return {max_rms_m:Math.max(...errors),mean_rms_m:errors.reduce((a,b)=>a+b,0)/errors.length,final_rms_m:errors.at(-1)};
+  }
+  function centerOracle(a,mass,acceleration){
+    if(mass.some(w=>w===0))return null;
+    const initial=massCenter(heldInput,mass);
+    const errors=a.samples.map(s=>{
+      const t=s.t;
+      // Closed-form reference in a different algebraic form from flightCoefficients.
+      const disp=t/gammaClock+Math.expm1(-gammaClock*t)/(gammaClock*gammaClock);
+      const vel=(1-Math.exp(-gammaClock*t))/gammaClock;
+      return [norm(sub(sub(massCenter(s.points,mass),initial),mul(acceleration,disp))),
+              norm(sub(massCenter(s.velocities,mass),mul(acceleration,vel)))];
+    });
+    return {position_max_m:Math.max(...errors.map(e=>e[0])),velocity_max_m_s:Math.max(...errors.map(e=>e[1]))};
+  }
+  const clockRows=[];
+  let legacyReplays=0,fdPosition=0,fdVelocity=0,exactCenterMax=0,exactCenterVelMax=0;
+  for(const method of ["pbd","xpbd"])for(const mass of [[1,.7,2,.5,1.3],[0,1,2,.5,1.5]])for(const order of ["forward","reverse"])for(const L of equalLoads){
+    // Frozen refinement references: same split model, 480/960 Hz, 8 sweeps.
+    // Their disagreement is reported, not silently equated with ground truth.
+    const ref480=clockTrajectory(heldInput,mass,method,480,8,order,L.a,"exact_flight");
+    const ref960=clockTrajectory(heldInput,mass,method,960,8,order,L.a,"exact_flight");
+    const refinement=traceError(ref480,ref960,mass);
+    for(const [hz,iterations] of schedules){
+      const a=clockTrajectory(heldInput,mass,method,hz,iterations,order,L.a,"legacy");
+      const b=clockTrajectory(heldInput,mass,method,hz,iterations,order,L.a,"exact_flight");
+      const old=equalCases.find(x=>x.method===method&&x.hz===hz&&x.iterations===iterations&&x.order===order&&x.load===L.id&&JSON.stringify(x.inverse_masses)===JSON.stringify(mass));
+      if(!old||maxdiff(a.points,old.points)!==0||maxdiff(a.velocities,old.velocities)!==0||a.projections!==old.projections||b.projections!==old.projections)throw Error("legacy clock replay failed");
+      legacyReplays++;
+      const ca=centerOracle(a,mass,L.a),cb=centerOracle(b,mass,L.a);
+      if(cb){
+        exactCenterMax=Math.max(exactCenterMax,cb.position_max_m);
+        exactCenterVelMax=Math.max(exactCenterVelMax,cb.velocity_max_m_s);
+        if(cb.position_max_m>1e-10||cb.velocity_max_m_s>1e-9)throw Error("exact free centroid oracle");
+      }
+      if(hz===60){
+        const fd=clockTrajectory(heldInput,mass,method,hz,iterations,order,L.a,"exact_flight",true);
+        for(let i=0;i<fd.samples.length;i++){
+          fdPosition=Math.max(fdPosition,maxdiff(fd.samples[i].points,b.samples[i].points));
+          fdVelocity=Math.max(fdVelocity,maxdiff(fd.samples[i].velocities,b.samples[i].velocities));
+        }
+      }
+      const ea=traceError(a,ref960,mass),eb=traceError(b,ref960,mass);
+      clockRows.push({method,inverse_masses:mass,order,load:L.id,hz,iterations,projections:a.projections,
+        reference_projections:[ref480.projections,ref960.projections],refinement,
+        legacy:ea,exact_flight:eb,legacy_centroid:ca,exact_centroid:cb,
+        improvement_m:ea.max_rms_m-eb.max_rms_m,
+        improvement_exceeds_refinement:ea.max_rms_m-eb.max_rms_m>refinement.max_rms_m});
+    }
+  }
+  const zeroClock=clockTrajectory(heldRest,[0,1,2,.5,1.5],"xpbd",60,4,"forward",zero,"exact_flight");
+  let badClock=0;
+  for(const [hz,mode] of [[45,"exact_flight"],[60,"unknown"]])try{
+    clockTrajectory(heldInput,[0,1,2,.5,1.5],"xpbd",hz,4,"forward",load,mode);
+  }catch(e){if(!/invalid common clock or mode/.test(e.message))throw e;badClock++;}
+  if(clockRows.length!==48||legacyReplays!==48||badClock!==2||maxdiff(zeroClock.points,heldRest)>1e-12||zeroClock.velocities.some(x=>norm(x)>1e-10)||fdPosition>1e-7||fdVelocity>1e-5)throw Error("common clock controls");
+  const commonClock={claim:"same-clock split integrator convergence proxy; no calibrated material/contact or ground truth",
+    sample_hz:30,fine_references:[[480,8],[960,8]],legacy_replays:legacyReplays,invalid_controls:badClock,
+    fd_position_max_m:fdPosition,fd_velocity_max_m_s:fdVelocity,exact_centroid_max_m:exactCenterMax,
+    exact_centroid_velocity_max_m_s:exactCenterVelMax,
+    improved_shape_cases:clockRows.filter(x=>x.improvement_m>0).length,
+    improved_beyond_refinement_cases:clockRows.filter(x=>x.improvement_exceeds_refinement).length,rows:clockRows};
+  return {common_clock_integrator:commonClock,equal_work_clock:equalWork,time_integrated_strip:dynamics,heldout_coupling:heldout,coupled_strip:strip,claim:"analytic four-free-point signed dihedral gradient; isolated differential and small-step tests only, not a coupled cloth solver or physical fit",cases,invalid_rejected:rejected,sign_mutation_detected:true};
 }
 function cloth(){
   const cases=[];
