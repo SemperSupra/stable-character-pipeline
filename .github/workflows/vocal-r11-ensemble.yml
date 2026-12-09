@@ -33,7 +33,10 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/ensemble-demo" -out "$RUNNER_TEMP/r11-multi-sources" > "$RUNNER_TEMP/r11-ensemble-receipt.json"
-          python3 ensemble/oracle.py "$RUNNER_TEMP/r11-ensemble-receipt.json" "$RUNNER_TEMP/r11-multi-sources"
+          python3 ensemble/oracle.py "$RUNNER_TEMP/r11-ensemble-receipt.json" "$RUNNER_TEMP/r11-multi-sources" | tee "$RUNNER_TEMP/oracle-normal.txt"
+          python3 -O ensemble/oracle.py "$RUNNER_TEMP/r11-ensemble-receipt.json" "$RUNNER_TEMP/r11-multi-sources" | tee "$RUNNER_TEMP/oracle-optimized.txt"
+          cmp "$RUNNER_TEMP/oracle-normal.txt" "$RUNNER_TEMP/oracle-optimized.txt"
+          echo PASS_OPTIMIZED_ORACLE_MATCH
           if "$RUNNER_TEMP/ensemble-demo" > /dev/null 2>&1; then
             echo 'ERROR: missing output path admitted'; exit 1
           fi
