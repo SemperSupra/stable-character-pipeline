@@ -1,0 +1,14 @@
+{
+  "name": "original-pattern-screen",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@freesewing/aaron": "4.10.2",
+    "@freesewing/core": "4.10.2",
+    "@freesewing/plugin-theme": "4.10.2",
+    "@freesewing/plugin-transform": "4.10.2",
+    "@freesewing/config": "4.10.2",
+    "@freesewing/brian": "4.10.2"
+  }
+}
