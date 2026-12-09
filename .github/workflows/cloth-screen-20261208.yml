@@ -59,7 +59,7 @@ jobs:
           set -euo pipefail
           sha256sum research/cloth-screen-20261208/impact_clock.py
           python3 research/cloth-screen-20261208/impact_clock.py
-- name: Independent near-tangent impact classification witness
+      - name: Independent near-tangent impact classification witness
         if: matrix.lane == 'cloth'
         run: |
           set -euo pipefail
