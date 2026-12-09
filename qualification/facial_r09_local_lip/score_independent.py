@@ -101,7 +101,9 @@ def audit_actor(actor,root):
   control=frozen[f-1]
   if src["frame"]!=f or control["frame"]!=f or src["source_sample"]!=control["source_sample"]!=(f-1)*2000:
    raise ValueError("CLOCK_FRAME_MISBIND")
-  if abs(src["jaw_x_rad"]-control["jaw_x_rad"])>1e-8 or abs(src["pout_weight"]-control["pout_weight"])>1e-8:
+  # Blender shape-key values use float32; source JSON control curves were authored as doubles.
+  # Independently measured max original roundoff = 1.986821496e-8; keep 1e-7 bound.
+  if abs(src["jaw_x_rad"]-control["jaw_x_rad"])>1e-7 or abs(src["pout_weight"]-control["pout_weight"])>1e-7:
    raise ValueError("SOURCE_JAW_OR_POUT_RETUNED")
   for i,dose in enumerate(GRID):
    row=rows[(f-1)*len(GRID)+i]
