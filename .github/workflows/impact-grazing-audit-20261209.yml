@@ -1,0 +1,41 @@
+name: Synthetic grazing numerical event classification
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'research/cloth-screen-20261208/impact_grazing_audit.py'
+      - 'research/cloth-screen-20261208/IMPACT_GRAZING_AUDIT.md'
+      - '.github/workflows/impact-grazing-audit-20261209.yml'
+permissions:
+  contents: read
+jobs:
+  independent-decimal-critic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Pinned source and standard-library runtime
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 --version
+          sha256sum research/cloth-screen-20261208/impact_clock.py research/cloth-screen-20261208/impact_grazing_audit.py
+      - name: High-precision independent event and negative-control receipt
+        run: |
+          set -euo pipefail
+          python3 research/cloth-screen-20261208/impact_grazing_audit.py > /tmp/grazing-audit.log
+          grep -x 'GRAZING_AUDIT_BEGIN' /tmp/grazing-audit.log
+          grep -x 'GRAZING_AUDIT_END' /tmp/grazing-audit.log
+          python3 -c 'import json; lines=open("/tmp/grazing-audit.log").read().splitlines(); d=json.loads(lines[1]); assert len(d["cases"])==4 and len(d["precision_sweep"])==6 and not d["physical_contact_accepted"]; print("GRAZING_AUDIT_NARROW_OK")'
+          cat /tmp/grazing-audit.log
+      - name: Optimized Python must fail closed
+        run: |
+          set -euo pipefail
+          if python3 -O research/cloth-screen-20261208/impact_grazing_audit.py >/tmp/grazing-opt.log 2>&1; then
+            echo '::error::optimized assertions were silently discarded'
+            exit 1
+          fi
+          grep -q 'HARD_RED: optimized Python disables audit assertions' /tmp/grazing-opt.log
