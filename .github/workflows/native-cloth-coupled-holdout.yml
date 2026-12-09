@@ -1,0 +1,44 @@
+name: Native frozen coupled directional holdout
+on:
+  pull_request:
+    paths:
+      - 'research/native-cloth-coupled-holdout/**'
+      - '.github/workflows/native-cloth-coupled-holdout.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    name: ${{ matrix.mode }} k=${{ matrix.stiffness }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [inverse_axial, coupled_frozen]
+        stiffness: ['0.5', '1.5']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify unchanged donor and acquire pinned Blender
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          root=research/native-blender-sew-plane-20261209
+          test "$(git hash-object "$root/coupon_directional.py")" = 4df5a38581e4e3cb1594a3c5255deb935e85725e
+          test "$(git hash-object "$root/coupon.py")" = 81b891ae25d61068afca8ad6f563786e24a615e0
+          sha256sum "$root/screen.py" "$root/coupon.py" "$root/coupon_directional.py" research/native-cloth-coupled-holdout/holdout.py
+          python3 -m py_compile research/native-cloth-coupled-holdout/holdout.py
+          timeout 90s sudo apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -qq update
+          version="4.0.2+dfsg-1ubuntu8"
+          timeout 240s sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -y -qq install --no-install-recommends "blender=$version"
+          dpkg-query -W blender
+          echo "aab13f2e20400a7bc161813151acfe4586889aa964624f7a0bcfdfc066f9749d  $(command -v blender)" | sha256sum -c -
+      - name: Native frozen holdout
+        env:
+          MODE: ${{ matrix.mode }}
+          STIFFNESS: ${{ matrix.stiffness }}
+        run: |
+          set -euo pipefail
+          blender -b -t 2 --python-exit-code 12 --python research/native-cloth-coupled-holdout/holdout.py -- "$MODE" "$STIFFNESS"
