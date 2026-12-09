@@ -15,7 +15,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - name: Recompute eight unchanged donor and six corrective Git blobs
+      - name: Recompute seven unchanged donor and seven corrective Git blobs
         shell: bash
         run: |
           set -euo pipefail
@@ -26,9 +26,9 @@ jobs:
             fi
           done <<'PINNED'
           ede22708fad260f64bcfa14a28240e418adff49a .github/workflows/vocal-r11-rational-clock.yml
-          f73b119bcda6bc7185a833a105d00f27ed24a458 experiments/vocal-multiview/sourceadapter/cmd/rational-clock-demo/main.go
+          6a5fc276613e5d0bf2a18739be26bcffcea72022 experiments/vocal-multiview/sourceadapter/cmd/rational-clock-demo/main.go
           487e07cd4c63ec016bf7fc2e98b908a94322f28f experiments/vocal-multiview/sourceadapter/rationalrdte/README.md
-          c44d68398f9a6adae48dbf8ea1ae718e072d8daa experiments/vocal-multiview/sourceadapter/rationalrdte/oracle.py
+          7441b70553e7c994e03ba73d69b2099ad594bc65 experiments/vocal-multiview/sourceadapter/rationalrdte/oracle.py
           acbfc107111c9c5c7c11d02c05a1d0b23619109e experiments/vocal-multiview/sourceadapter/rationalrdte/oracle_contract_test.py
           5adbda7a2cfe6be8a623cdbbd511e4570ef803de experiments/vocal-multiview/sourceadapter/rationalrdte/sweep.go
           17b9328f72b913ec5f2025eb04390a2adc99f85b experiments/vocal-multiview/sourceadapter/rationalrdte/sweep_test.go
@@ -40,7 +40,7 @@ jobs:
           d5a5e5eef7f9a44f831fa7f932be1855321aced6 experiments/vocal-multiview/sourceadapter/ensemble/oracle.py
           a9eb403500e1b293dec8b6b2566f4b923e63517c experiments/vocal-multiview/sourceadapter/ensemble/oracle_contract_test.py
           PINNED
-          echo 'PASS eight unchanged donor and six corrective Git blob identities'
+          echo 'PASS seven unchanged donor and seven corrective Git blob identities'
       - name: Actual R10/A/B exact-tree native Go race and cross-workcell regression
         working-directory: experiments/vocal-multiview/sourceadapter
         env:
