@@ -53,13 +53,21 @@ OUTPUT_KEYS = frozenset(("schema", "classification", "source_id", "source_versio
     "cadence_samples", "scientific_status", "result", "sweeps"))
 
 
+SOURCE_KEYS = frozenset(("schema", "classification", "science_status", "source_id", "source_version",
+    "audio_sha256", "sample_rate_hz", "audio_samples", "time_origin_sample",
+    "state_interval_samples", "state_semantics", "state_indices"))
+FRAME_KEYS = frozenset(("schema", "source_id", "status", "frame_index", "frame_start_sample",
+    "state_sample_index", "state_effective_sample", "state_age_samples", "clock_unit", "scientific_status"))
+
+
 def exact_keys(obj, keys, label):
     require(type(obj) is dict and obj.keys() == keys, "JSON_SHAPE:" + label)
 
 
 def require_shapes(source, result):
-    # Source envelope is independently versioned: validate consumed shapes only.
-    require(type(source) is dict, "JSON_SHAPE:source")
+    # Closed versioned source and receipt shapes, independently checked against
+    # the exact original public producer contract.
+    exact_keys(source, SOURCE_KEYS, "source")
     require(type(source.get("state_indices")) is list, "JSON_SHAPE:state_indices")
     exact_keys(result, OUTPUT_KEYS, "result")
     require(type(result["sweeps"]) is list, "JSON_SHAPE:sweeps")
@@ -68,7 +76,7 @@ def require_shapes(source, result):
         exact_keys(sweep["rate"], {"fps_num", "fps_den"}, "rate")
         require(type(sweep["frames"]) is list, "JSON_SHAPE:frames")
         for frame in sweep["frames"]:
-            require(type(frame) is dict, "JSON_SHAPE:frame")
+            exact_keys(frame, FRAME_KEYS, "frame")
 
 
 def integer_fields(row, fields, nullable=()):
@@ -94,6 +102,12 @@ def verify_pcm(wav, samples):
 
 def verify(source: dict, result: dict, wav: bytes) -> int:
     require_shapes(source, result)
+    require(source["schema"]=="vocal_source_clock_adapter.v0","SOURCE_SCHEMA")
+    require(source["classification"]=="PUBLIC_SYNTHETIC_CANDIDATE_NOT_FINAL","SOURCE_CLASS")
+    require(source["science_status"]=="SOURCE_SYNTHETIC_NOT_ANATOMICAL_EVIDENCE","SOURCE_SCIENCE")
+    require(source["source_version"]=="synthetic_v0","SOURCE_VERSION")
+    require(source["state_semantics"] in ("sample_start","sample_end"),"SOURCE_MODE")
+    require(source["source_id"]==("mock_post_source" if source["state_semantics"]=="sample_end" else "mock_start_source"),"SOURCE_ID")
     require(result['schema'] == 'vocal_rational_clock_sweep.v0')
     require(result['classification'] == 'PUBLIC_SYNTHETIC_CANDIDATE_NOT_FINAL')
     require(result['source_id'] == source['source_id'])
