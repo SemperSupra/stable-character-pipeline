@@ -149,6 +149,102 @@ def sequence(n,k,bend,lane):
     require(mutant>1e-3,"disabled contact negative not detected")
     return dict(n=n,stretch=k,bend=bend,frames=rows,fd_max_abs=fdmax,energy_check_max=echeck,contact_disabled_max_penetration_m=mutant)
 
+
+# Count every candidate energy/gradient evaluation, including selection and final
+# diagnostics; reference and independent audit evaluations are outside each budget.
+TOTAL_BUDGETS=(24,64,128)
+SELECT_METHODS=("cold","previous","extrapolated","energy_selector")
+def budget_solve(m,starts,t,budget,selector):
+    starts=[project(m,x) for x in starts]
+    if not starts or budget<2+len(starts):raise ValueError("budget/start count")
+    g_calls=e_calls=0
+    selected=0
+    if selector:
+        energies=[evaluate(m,x,t,False)[0] for x in starts]
+        e_calls+=len(starts)
+        selected=min(range(len(starts)),key=lambda i:(energies[i],i))
+    else:energies=None
+    x=starts[selected]
+    # One evaluation reserved for the terminal gradient+energy receipt.
+    while g_calls+e_calls+2<budget:
+        e,g=evaluate(m,x,t);g_calls+=1
+        if residual(m,x,g,True)<=2e-7:break
+        d=[g[i]/m["diag"][i//3] for i in range(len(g))]
+        alpha=1.;accepted=False
+        for _ in range(28):
+            if g_calls+e_calls>=budget-1:break
+            y=project(m,[a-alpha*b for a,b in zip(x,d)])
+            ey,_=evaluate(m,y,t,False);e_calls+=1
+            descent=math.fsum(a*(b-c) for a,b,c in zip(g,y,x))
+            if ey<=e+1e-4*descent+1e-14:
+                require(ey<=e+1e-12,"selector energy increase")
+                x=y;accepted=True;break
+            alpha*=.5
+        if not accepted:break
+    e,g=evaluate(m,x,t);g_calls+=1
+    require(g_calls+e_calls<=budget,"budget overrun")
+    require(project(m,x)==x,"selector contact/anchor")
+    require(abs(e-independent_energy(m,x,t))<1e-8,"selector independent energy")
+    if energies is not None:
+        audit=[independent_energy(m,v,t) for v in starts]
+        require(max(abs(a-b) for a,b in zip(audit,energies))<1e-8,"selector energy audit")
+        require(audit[selected]<=min(audit)+1e-12,"selector not minimal")
+    return x,dict(energy=e,kkt=residual(m,x,g,True),gradient_calls=g_calls,energy_only_calls=e_calls,
+                  total_calls=g_calls+e_calls,selected_index=selected,selection_energy_calls=len(starts) if selector else 0,
+                  selection_energies=energies)
+def selector_experiment(lane):
+    records=[]
+    for n in (4,5):
+        for k in (2.,8.):
+            for bend in (.15,.65):
+                m=make(n,k,bend);last_ref=None
+                histories={(b,name):[] for b in TOTAL_BUDGETS for name in SELECT_METHODS}
+                for frame in range(6):
+                    t=target(m,lane,frame);cold=project(m,t)
+                    ref,rs=reference(m,t,last_ref);last_ref=ref
+                    require(rs["reference_agreement"],"selector reference agreement")
+                    for budget in TOTAL_BUDGETS:
+                        methods={}
+                        for name in SELECT_METHODS:
+                            h=histories[(budget,name)]
+                            starts=[cold]
+                            if h:starts.append(h[-1])
+                            if len(h)>=2:starts.append([2*a-b for a,b in zip(h[-1],h[-2])])
+                            if name!="energy_selector":
+                                idx={"cold":0,"previous":min(1,len(starts)-1),"extrapolated":len(starts)-1}[name]
+                                starts=[starts[idx]]
+                            result,row=budget_solve(m,starts,t,budget,name=="energy_selector")
+                            h.append(result)
+                            row["energy_gap"]=row["energy"]-rs["energy"]
+                            require(row["energy_gap"]>=-1e-8,"selector below reference")
+                            methods[name]=row
+                        records.append(dict(n=n,stretch=k,bend=bend,frame=frame,budget=budget,methods=methods))
+    require(len(records)==144,"selector coverage")
+    # Negative and tie controls: a deliberately poor feasible start must lose;
+    # exact ties select the first candidate; impossible budget must reject.
+    m=make(4,2.,.15);t=target(m,lane,0);cold=project(m,t)
+    bad=project(m,[x+1. for x in cold])
+    _,neg=budget_solve(m,[bad,cold],t,24,True)
+    _,tie=budget_solve(m,[cold,cold],t,24,True)
+    require(neg["selected_index"]==1 and tie["selected_index"]==0,"selector control")
+    try:budget_solve(m,[cold,cold],t,2,True)
+    except ValueError:pass
+    else:raise RuntimeError("invalid budget accepted")
+    summary={}
+    for budget in TOTAL_BUDGETS:
+        eligible=[r for r in records if r["budget"]==budget and r["frame"]>0]
+        summary[str(budget)]={}
+        for name in SELECT_METHODS:
+            rows=[r["methods"][name] for r in eligible]
+            summary[str(budget)][name]=dict(median_energy_gap=statistics.median(r["energy_gap"] for r in rows),
+                median_kkt=statistics.median(r["kkt"] for r in rows),
+                total_calls=sum(r["total_calls"] for r in rows),
+                selection_calls=sum(r["selection_energy_calls"] for r in rows),
+                wins_vs_cold=sum(r["methods"][name]["energy_gap"]<r["methods"]["cold"]["energy_gap"]-1e-12 for r in eligible))
+    return dict(scope="same frozen nonconvex quasi-static fixtures, equal total evaluator call cap; not elapsed-time or physical qualification",
+                lane=lane,records=records,summary=summary,negative_and_tie_controls=3,
+                reference_and_independent_audit_excluded=True)
+
 def main():
     lane=sys.argv[1];require(lane in ("ramp","reversal"),"lane")
     cases=[sequence(n,k,b,lane) for n in (4,5) for k in (2.,8.) for b in (.15,.65)]
@@ -175,4 +271,7 @@ def main():
        "max_fd_error":max(c["fd_max_abs"] for c in cases),"max_independent_energy_discrepancy":max(c["energy_check_max"] for c in cases),
        "contact_off_max_penetration_m":max(c["contact_disabled_max_penetration_m"] for c in cases),"summary":summary,"cases":cases},sort_keys=True))
     print("RECEIPT_END")
+    print("SELECTOR_BEGIN")
+    print(json.dumps(selector_experiment(lane),sort_keys=True,allow_nan=False))
+    print("SELECTOR_END")
 if __name__=="__main__":main()
