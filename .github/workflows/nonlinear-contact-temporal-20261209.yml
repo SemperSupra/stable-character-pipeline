@@ -1,0 +1,31 @@
+name: Nonlinear contact and temporal start DOE
+on:
+  pull_request:
+    paths:
+      - 'research/nonlinear-contact-temporal-20261209/**'
+      - '.github/workflows/nonlinear-contact-temporal-20261209.yml'
+permissions:
+  contents: read
+jobs:
+  screen:
+    name: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [ramp, reversal]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Native nonlinear original constrained solver
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 --version
+          sha256sum research/nonlinear-contact-temporal-20261209/screen.py
+          python3 research/nonlinear-contact-temporal-20261209/screen.py "$LANE"
