@@ -1,0 +1,341 @@
+name: Facial R03 source-original native Blender and independent multiview
+on:
+  pull_request:
+    paths:
+      - 'qualification/facial_performance_r03_native/**'
+      - '.github/workflows/facial-r03-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: facial-r03-native-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-producer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: '97a508959999624367a14162834d3ab8773c701a'
+          path: 'pinned-r02'
+      - name: Verify R02 source annotation and tool preconditions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,hashlib
+          p='pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json'
+          d=json.load(open(p))
+          assert d['rights']=='ORIGINAL_SELF_AUTHORED_PUBLIC_SYNTHETIC'
+          assert d['source_sha256']==hashlib.sha256(b'fictional-straw-sip-annotated-event-script-v1\n').hexdigest()
+          assert d['audio_hz']==48000 and d['duration_samples']==96000
+          print('R03_PINNED_R02_SOURCE_OK')
+          PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test authored prop schedule and hostile controls
+        run: |
+          set -euo pipefail
+          python3 qualification/facial_performance_r03_native/test_phase_schedule.py pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          python3 -O qualification/facial_performance_r03_native/test_phase_schedule.py pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+      - name: Install exact-version headless Blender Python runtime from PyPI
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/facial-r03" "$RUNNER_TEMP/bpy-wheels"
+          # Reuse the already-qualified observer provisioning pattern; retain all native gates.
+          if ! timeout --kill-after=10s 240s sudo bash -c 'apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update -qq && apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 install -y --no-install-recommends xvfb ffmpeg libegl1 libgl1 libopengl0 libglx-mesa0 libosmesa6'; then
+            echo '::error::NATIVE_PACKAGE_PROVISION_FAILED: bounded package installation failed'
+            exit 1
+          fi
+          ffmpeg -version
+          ffprobe -version
+          xvfb-run -a true
+          echo NATIVE_SYSTEM_TOOLS_READY
+          timeout --kill-after=10s 240s python3 -m pip download --timeout 20 --retries 1 --disable-pip-version-check --no-deps --only-binary=:all: --dest "$RUNNER_TEMP/bpy-wheels" 'bpy==4.5.0'
+          test "$(find "$RUNNER_TEMP/bpy-wheels" -name 'bpy-4.5.0*.whl' | wc -l)" -eq 1
+          sha256sum "$RUNNER_TEMP/bpy-wheels"/bpy-4.5.0*.whl > "$RUNNER_TEMP/facial-r03/bpy_wheel_sha256.txt"
+          printf '%s  %s\n' '666c9355869eb7025a3f771339f7871f55430ce89491a505d48dc96477430a8c' "$(find "$RUNNER_TEMP/bpy-wheels" -name 'bpy-4.5.0*.whl' | head -1)" | sha256sum --check
+          timeout --kill-after=10s 240s python3 -m pip install --timeout 20 --retries 1 --disable-pip-version-check --no-cache-dir "$RUNNER_TEMP"/bpy-wheels/bpy-4.5.0*.whl
+          xvfb-run -a python3 -c 'import bpy; print("BLENDER_PYPI_RUNTIME",bpy.app.version_string); assert bpy.app.version[:3]==(4,5,0)'
+          echo 'PIP_BPY_4.5.0_RESEARCH_FALLBACK_AFTER_OFFICIAL_5.2.4_HTTP403' > "$RUNNER_TEMP/facial-r03/native_runtime_selection.txt"
+      - name: Produce real editable face scene, GLB, 48 native frames and multiview
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/build_blender.py -- --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$RUNNER_TEMP/facial-r03"
+          ffmpeg -nostdin -y -v error -framerate 24 -start_number 1 -i "$RUNNER_TEMP/facial-r03/frames/frame_%03d.png" -frames:v 48 -c:v libx264 -crf 27 -preset veryfast -pix_fmt yuv420p "$RUNNER_TEMP/facial-r03/face_proxy_48f.mp4"
+      - name: Cold native readback of actual skinned jaw, keyed lips, lids, gaze and prop
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/readback_blender.py -- --blend "$RUNNER_TEMP/facial-r03/synthetic_face_r03.blend" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$RUNNER_TEMP/facial-r03"
+      - name: Cold evaluated straw-cap and lip-surface witness
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/observe_surface.py -- --blend "$RUNNER_TEMP/facial-r03/synthetic_face_r03.blend" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$RUNNER_TEMP/facial-r03/evaluated_surface_observation.json"
+      - name: Screen both lip responses to bounded prop and jaw perturbations
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/facial-r03"
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/screen_bilateral.py -- --blend "$root/synthetic_face_r03.blend" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --witness "$root/evaluated_surface_observation.json" --out "$root/bilateral_factor_screen.json"
+          sha256sum "$root/bilateral_factor_screen.json"
+      - name: Diagnose mouth-cap versus shaft geometry and jaw coordinates
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/facial-r03"
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/diagnose_cap_shaft.py -- --blend "$root/synthetic_face_r03.blend" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --witness "$root/evaluated_surface_observation.json" --doe "$root/bilateral_factor_screen.json" --out "$root/cap_shaft_diagnostic.json"
+          sha256sum "$root/cap_shaft_diagnostic.json"
+      - name: Screen cap-anchored straw axis orientation separately
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/facial-r03"
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/screen_cap_axis.py -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/cap_axis_screen.json"
+          sha256sum "$root/cap_axis_screen.json"
+      - name: Separate lower lip rest geometry and rigid jaw skin
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/facial-r03"
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/screen_rest_skin.py -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/lower_lip_rest_skin_screen.json"
+          sha256sum "$root/lower_lip_rest_skin_screen.json"
+      - name: Replay fixed lower-lip corrective key with rigid skin still enabled
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/facial-r03"
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/screen_static_lip_key.py -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/static_lower_lip_key_screen.json"
+          sha256sum "$root/static_lower_lip_key_screen.json"
+      - name: Replay three frozen lower-lip keys on held-out frames
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/facial-r03"
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/screen_interpolated_lip_key.py -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/interpolated_lower_lip_key_screen.json"
+          sha256sum "$root/interpolated_lower_lip_key_screen.json"
+      - name: Compare hard and smooth corrective gates at native subframes
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/facial-r03"
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/screen_continuous_gate.py -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/continuous_gate_screen.json"
+          sha256sum "$root/continuous_gate_screen.json"
+      - name: Cross phase envelope and internal interpolation independently
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/facial-r03"
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/screen_continuous_gate.py -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/envelope_anchor_factorial.json" --factorial
+          sha256sum "$root/envelope_anchor_factorial.json"
+      - name: Screen indexed lip vertices against closed convex straw proxy
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/facial-r03"
+          script=qualification/facial_performance_r03_native/screen_signed_straw.py
+          python3 "$script" --self-test
+          python3 -O "$script" --self-test
+          xvfb-run -a python3 -u "$script" -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/convex_straw_vertex_containment.json"
+          sha256sum "$root/convex_straw_vertex_containment.json"
+      - name: Evaluate native interleaved source-clock geometry without extrapolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/facial-r03"
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/screen_continuous_gate.py -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/envelope_anchor_interleaved.json" --factorial --interleaved
+          sha256sum "$root/envelope_anchor_interleaved.json" "$root/interleaved_vertex_witness.json"
+      - name: Save source-original short-lived native evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: r03-native-fictional-blender-evidence
+          path: ${{ runner.temp }}/facial-r03/
+          retention-days: 2
+          if-no-files-found: warn
+  independent-media-observer:
+    needs: native-producer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: '97a508959999624367a14162834d3ab8773c701a'
+          path: pinned-r02
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: r03-native-fictional-blender-evidence
+          path: native-r03-artifact
+      - name: Admit downloaded evaluated geometry and report both lips by source phase
+        shell: bash
+        run: |
+          set -euo pipefail
+          script=qualification/facial_performance_r03_native/verify_surface.py
+          fixture=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          python3 "$script" --artifact native-r03-artifact --fixture "$fixture" --out native-r03-artifact/independent_surface_readback.json
+          python3 -O "$script" --artifact native-r03-artifact --fixture "$fixture" --out "$RUNNER_TEMP/optimized_surface_readback.json"
+          cmp native-r03-artifact/independent_surface_readback.json "$RUNNER_TEMP/optimized_surface_readback.json"
+      - name: Independently admit regional cap and shaft diagnostics and DOE controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          script=qualification/facial_performance_r03_native/verify_cap_shaft.py
+          fixture=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          python3 "$script" --artifact native-r03-artifact --fixture "$fixture" > native-r03-artifact/independent_regional_readback.json
+          python3 -O "$script" --artifact native-r03-artifact --fixture "$fixture" > "$RUNNER_TEMP/optimized_regional_readback.json"
+          cmp native-r03-artifact/independent_regional_readback.json "$RUNNER_TEMP/optimized_regional_readback.json"
+          cat native-r03-artifact/independent_regional_readback.json
+      - name: Independently admit cap-anchored orientation screen
+        shell: bash
+        run: |
+          set -euo pipefail
+          script=qualification/facial_performance_r03_native/verify_cap_axis.py
+          fixture=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          python3 "$script" --artifact native-r03-artifact --fixture "$fixture" > native-r03-artifact/independent_axis_readback.json
+          python3 -O "$script" --artifact native-r03-artifact --fixture "$fixture" > "$RUNNER_TEMP/optimized_axis_readback.json"
+          cmp native-r03-artifact/independent_axis_readback.json "$RUNNER_TEMP/optimized_axis_readback.json"
+          cat native-r03-artifact/independent_axis_readback.json
+      - name: Independently admit held-out interpolated lip correction evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          script=qualification/facial_performance_r03_native/verify_interpolated_lip_key.py
+          fixture=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          python3 "$script" --artifact native-r03-artifact --fixture "$fixture" > native-r03-artifact/independent_interpolation_readback.json
+          python3 -O "$script" --artifact native-r03-artifact --fixture "$fixture" > "$RUNNER_TEMP/optimized_interpolation_readback.json"
+          cmp native-r03-artifact/independent_interpolation_readback.json "$RUNNER_TEMP/optimized_interpolation_readback.json"
+          cat native-r03-artifact/independent_interpolation_readback.json
+      - name: Independently admit continuous corrective gate evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          script=qualification/facial_performance_r03_native/verify_continuous_gate.py
+          fixture=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          python3 "$script" --artifact native-r03-artifact --fixture "$fixture" > native-r03-artifact/independent_gate_readback.json
+          python3 -O "$script" --artifact native-r03-artifact --fixture "$fixture" > "$RUNNER_TEMP/optimized_gate_readback.json"
+          cmp native-r03-artifact/independent_gate_readback.json "$RUNNER_TEMP/optimized_gate_readback.json"
+          cat native-r03-artifact/independent_gate_readback.json
+      - name: Independently admit crossed phase and anchor evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          script=qualification/facial_performance_r03_native/verify_continuous_gate.py
+          fixture=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          python3 "$script" --factorial --artifact native-r03-artifact --fixture "$fixture" > native-r03-artifact/independent_factorial_readback.json
+          python3 -O "$script" --factorial --artifact native-r03-artifact --fixture "$fixture" > "$RUNNER_TEMP/optimized_factorial_readback.json"
+          cmp native-r03-artifact/independent_factorial_readback.json "$RUNNER_TEMP/optimized_factorial_readback.json"
+          cat native-r03-artifact/independent_factorial_readback.json
+      - name: Independently reconstruct signed prop containment from indexed geometry
+        shell: bash
+        run: |
+          set -euo pipefail
+          script=qualification/facial_performance_r03_native/verify_signed_straw.py
+          python3 "$script" --artifact native-r03-artifact > native-r03-artifact/independent_signed_straw_readback.json
+          python3 -O "$script" --artifact native-r03-artifact > "$RUNNER_TEMP/optimized_signed_straw_readback.json"
+          cmp native-r03-artifact/independent_signed_straw_readback.json "$RUNNER_TEMP/optimized_signed_straw_readback.json"
+          cat native-r03-artifact/independent_signed_straw_readback.json
+      # Retain successful geometry admission independently of downstream media setup.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r03-independent-geometry-readback
+          path: |
+            native-r03-artifact/independent_gate_readback.json
+            native-r03-artifact/independent_factorial_readback.json
+            native-r03-artifact/independent_signed_straw_readback.json
+          if-no-files-found: error
+          retention-days: 2
+      - name: Independently compare native half-clock geometry and sampled triangle hits
+        shell: bash
+        run: |
+          set -euo pipefail
+          script=qualification/facial_performance_r03_native/verify_interleaved.py
+          python3 "$script" --self-test
+          python3 -O "$script" --self-test
+          python3 "$script" --artifact native-r03-artifact > native-r03-artifact/independent_interleaved_readback.json
+          cat native-r03-artifact/independent_interleaved_readback.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r03-independent-interleaved-readback
+          path: native-r03-artifact/independent_interleaved_readback.json
+          if-no-files-found: error
+          retention-days: 2
+      - name: Preflight independent FFprobe/FFmpeg on fresh critic runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ffmpeg -version >/dev/null 2>&1 && ffprobe -version >/dev/null 2>&1; then
+            echo MEDIA_TOOLS_PREINSTALLED
+          else
+            echo MEDIA_TOOLS_INSTALL_REQUIRED
+            if ! timeout --kill-after=10s 240s sudo bash -c 'apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update -qq && apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 install -y --no-install-recommends ffmpeg'; then
+              echo '::error::MEDIA_TOOL_PROVISION_FAILED: bounded package installation failed'
+              exit 1
+            fi
+          fi
+          ffmpeg -version
+          ffprobe -version
+      - name: Verify real H264 decode, unique pixels, animated GLB and source-clock provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 qualification/facial_performance_r03_native/observe_media.py native-r03-artifact pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          sha256sum native-r03-artifact/independent_multiview_observer.json
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: 4196d34573dcfc29b9c8a8f027f775d7239951e5
+          path: pinned-scene
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: 5ba7e7b6309e5dd3241e00d5c5df33aacd9411d5
+          path: pinned-r04
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: false
+      - name: Native source annotation and corrected scene audio calibration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C pinned-scene rev-parse HEAD)" = 4196d34573dcfc29b9c8a8f027f775d7239951e5
+          test "$(git -C pinned-r04 rev-parse HEAD)" = 5ba7e7b6309e5dd3241e00d5c5df33aacd9411d5
+          root="$RUNNER_TEMP/r03-scene-cue"
+          fixture=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          native=native-r03-artifact/source_native_manifest.json
+          video=native-r03-artifact/face_proxy_48f.mp4
+          script=qualification/facial_performance_r03_native/scene_cue_witness.py
+          python3 "$script" prepare --fixture "$fixture" --native "$native" --video "$video" --root "$root"
+          (cd pinned-scene/audio-foundry && go run ./cmd/scene render -assets "$root" -manifest "$root/manifest.json" -out "$root/mixed.wav") > "$root/mix_receipt.json"
+          python3 pinned-r04/qualification/facial_performance_r04_inverse/observe_video.py --video "$video" --out "$root/observation.json"
+          python3 "$script" verify --fixture "$fixture" --native "$native" --video "$video" --root "$root"
+          # No new media artifact is uploaded; only the existing R03 evidence is retained.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r03-independent-native-observer
+          path: |
+            native-r03-artifact/independent_multiview_observer.json
+            native-r03-artifact/independent_surface_readback.json
+            native-r03-artifact/independent_regional_readback.json
+            native-r03-artifact/independent_axis_readback.json
+            native-r03-artifact/independent_interpolation_readback.json
+            native-r03-artifact/independent_gate_readback.json
+            native-r03-artifact/independent_factorial_readback.json
+            native-r03-artifact/independent_signed_straw_readback.json
+          retention-days: 2
