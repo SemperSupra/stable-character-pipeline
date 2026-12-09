@@ -1,33 +1,43 @@
 // Original synthetic numerical controls only. No external data or dependencies.
 // Match only the isolated scalar constraint's end-of-solve residual.
 // This is not a calibrated physical material or a coupled solver equivalence.
-function matchedPbdStiffness(hz, iterations, w) {
+function matchedPbdStiffness(hz, iterations, w, compliance=.00001) {
   if(!Number.isFinite(hz)||hz<=0||!Number.isInteger(iterations)||iterations<1||!Number.isFinite(w)||w<=0)throw Error("invalid calibration input");
-  const alpha=.00001*hz*hz;
+  if(!Number.isFinite(compliance)||compliance<=0)throw Error("invalid compliance");
+  const alpha=compliance*hz*hz;
   return 1-Math.pow(alpha/(w+alpha),1/iterations);
 }
-function clothCase(method, hz, iterations, collision, floor, n=6, clockNormalized=false, matchIsolated=false, acceleration=[0,0,-9.81]) {
+function clothCase(method, hz, iterations, collision, floor, n=6, clockNormalized=false, matchIsolated=false, acceleration=[0,0,-9.81], profile=null) {
   if(!Array.isArray(acceleration)||acceleration.length!==3||!acceleration.every(Number.isFinite))throw Error("invalid acceleration");
+  if(profile!==null && (typeof profile!=="object"||!["structural","shear"].every(k=>Number.isFinite(profile[k])&&profile[k]>0)||!(profile.bend===null||(Number.isFinite(profile.bend)&&profile.bend>0))))throw Error("invalid family compliance");
   const dt=1/hz, spacing=.06, z=.18, N=n*n, inv=[], p=[], v=[], rest=[], edges=[];
   for(let y=0;y<n;y++) for(let x=0;x<n;x++){
     p.push([x*spacing,y*spacing,z]); rest.push([x*spacing,y*spacing,z]); v.push([0,0,0]); inv.push(y===0&&(x===0||x===n-1)?0:1);
     const i=y*n+x;
-    if(x>0)edges.push([i,i-1,spacing]);
-    if(y>0)edges.push([i,i-n,spacing]);
-    if(x>0&&y>0)edges.push([i,i-n-1,Math.SQRT2*spacing]);
-    if(x<n-1&&y>0)edges.push([i,i-n+1,Math.SQRT2*spacing]);
+    if(x>0)edges.push([i,i-1,spacing,"structural"]);
+    if(y>0)edges.push([i,i-n,spacing,"structural"]);
+    if(x>0&&y>0)edges.push([i,i-n-1,Math.SQRT2*spacing,"shear"]);
+    if(x<n-1&&y>0)edges.push([i,i-n+1,Math.SQRT2*spacing,"shear"]);
+  }
+  // Two-hop distance is a bending-sensitive proxy, not a dihedral constitutive law.
+  if(profile!==null&&profile.bend!==null)for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const i=y*n+x;
+    if(x>1)edges.push([i,i-2,2*spacing,"bend"]);
+    if(y>1)edges.push([i,i-2*n,2*spacing,"bend"]);
   }
   let penetration=0, strain=0, anchor=0;
-  const alpha=method==="xpbd"?0.00001/(dt*dt):0;
+  const familyStrain={structural:0,shear:0,bend:0};
   const retention=clockNormalized?Math.pow(.99,60/hz):.99;
   for(let step=0;step<Math.round(.6*hz);step++){
     const prev=p.map(q=>q.slice()), lambda=edges.map(()=>0);
     for(let i=0;i<N;i++) if(inv[i]) {for(let k=0;k<3;k++){v[i][k]+=acceleration[k]*dt;p[i][k]+=v[i][k]*dt;}}
     for(let it=0;it<iterations;it++){
-      edges.forEach(([i,j,L],e)=>{
+      edges.forEach(([i,j,L,family],e)=>{
         const d=p[i].map((x,k)=>x-p[j][k]), len=Math.hypot(...d), w=inv[i]+inv[j];
         if(!w||len<1e-12)return;
-        const C=len-L, dl=method==="xpbd"?(-C-alpha*lambda[e])/(w+alpha):(-(matchIsolated?matchedPbdStiffness(hz,iterations,w):.35)*C/w);
+        const compliance=profile===null?.00001:profile[family];
+        const alpha=method==="xpbd"?compliance/(dt*dt):0;
+        const C=len-L, dl=method==="xpbd"?(-C-alpha*lambda[e])/(w+alpha):(-(matchIsolated?matchedPbdStiffness(hz,iterations,w,compliance):.35)*C/w);
         lambda[e]+=dl;
         for(let k=0;k<3;k++){const a=dl*d[k]/len;p[i][k]+=inv[i]*a;p[j][k]-=inv[j]*a;}
       });
@@ -39,9 +49,12 @@ function clothCase(method, hz, iterations, collision, floor, n=6, clockNormalize
       if(!inv[i])anchor=Math.max(anchor,Math.hypot(...p[i].map((a,k)=>a-rest[i][k])));
       for(let k=0;k<3;k++)v[i][k]=retention*(p[i][k]-prev[i][k])/dt;
     }
-    for(const [i,j,L] of edges)strain=Math.max(strain,Math.abs(Math.hypot(...p[i].map((x,k)=>x-p[j][k]))/L-1));
+    for(const [i,j,L,family] of edges){
+      const error=Math.abs(Math.hypot(...p[i].map((x,k)=>x-p[j][k]))/L-1);
+      strain=Math.max(strain,error);familyStrain[family]=Math.max(familyStrain[family],error);
+    }
   }
-  return {method,hz,iterations,collision,floor,n,penetration_m:penetration,max_edge_strain:strain,anchor_error_m:anchor,center_z_m:p[Math.floor(n/2)*n+Math.floor(n/2)][2]};
+  return {method,hz,iterations,collision,floor,n,penetration_m:penetration,max_edge_strain:strain,anchor_error_m:anchor,center_z_m:p[Math.floor(n/2)*n+Math.floor(n/2)][2],...(profile===null?{}:{familyStrain,edgeCounts:Object.fromEntries(["structural","shear","bend"].map(k=>[k,edges.filter(e=>e[3]===k).length]))})};
 }
 function cloth(){
   const cases=[];
@@ -94,7 +107,43 @@ function cloth(){
   const loadNegative=clothCase("xpbd",60,2,false,.03,6,true,false,[3,0,-9.81]);
   let badLoad=0;for(const a of [[0,0],[0,0,Infinity],null])try{clothCase("pbd",60,2,true,.03,6,true,true,a);}catch(e){if(e.message!=="invalid acceleration")throw e;badLoad++;}
   if(heldout.length!==12||restControls.some(c=>c.max_edge_strain>1e-12||c.anchor_error_m>1e-12||c.penetration_m>1e-12||Math.abs(c.center_z_m-.18)>1e-12)||loadNegative.penetration_m<=.001||badLoad!==3||!heldout.some(c=>Math.abs(c.strain_delta)>1e-6))throw Error("heldout load negative/rest control failed");
-  return {heldout_load_screen:{claim:"fixed calibrated scalar residual, held-out static synthetic acceleration; no bending, physical equivalence or native fit",cases:heldout,restControls,loadNegative,invalid_rejected:badLoad},isolated_stiffness_screen:{claim:"isolated scalar residual match only; coupled grid and physical material equivalence remain unknown",calibration,invalid_rejected:invalid,matched,matched_max_strain_delta:deltas},lane:"cloth_screen",claim:"narrow synthetic flat-plane contact only; unequal stiffness semantics; not native cloth, NeDO or garment fit",design:"2 methods x 3 time steps x 2 iterations x 2 floor heights; fixed original grid; no performance ranking",cases,negative,damping_screen:{reference_hz:60,normalized,normalizedNegative,dampingRetention,matched_max_strain_delta:normalized.map((x,i)=>x.max_edge_strain-cases[i].max_edge_strain),claim:"one factor isolated; constraint stiffness and iteration effects remain confounded"}};
+  // Full crossed family sensitivity at a frozen clock, with a held-out load.
+  // PBD/XPBD isolated scalar matching per family; not physical equivalence.
+  const familyCases=[],familyCalibration=[];
+  for(const family of ["structural","shear","bend"])for(const compliance of [.00001,.00004])for(const w of [1,2])for(const initial of [-.02,.02]){
+    const a=compliance*60*60,k=matchedPbdStiffness(60,8,w,compliance);
+    let p=initial,x=initial,lambda=0;
+    for(let i=0;i<8;i++){p-=k*p;const dl=(-x-a*lambda)/(w+a);lambda+=dl;x+=w*dl;}
+    const oracle=1/(1+w/a);
+    if(Math.abs(p/initial-oracle)>1e-12||Math.abs(x/initial-oracle)>1e-12)throw Error("family calibration");
+    familyCalibration.push({family,compliance,w,initial,oracle,pbd:p/initial,xpbd:x/initial});
+  }
+  const uniform={structural:.00001,shear:.00001,bend:null};
+  for(const method of ["pbd","xpbd"]){
+    const baseline=clothCase(method,60,8,true,.03,6,true,method==="pbd");
+    const replay=clothCase(method,60,8,true,.03,6,true,method==="pbd",[0,0,-9.81],uniform);
+    if(!same(baseline,replay)||replay.edgeCounts.bend!==0||replay.edgeCounts.structural!==60||replay.edgeCounts.shear!==50)throw Error("family legacy replay");
+  }
+  for(const method of ["pbd","xpbd"])for(const structural of [.00001,.00004])for(const shear of [.00001,.00004])for(const bend of [null,.00004])for(const load of [{id:"reference",a:[0,0,-9.81]},{id:"heldout_oblique",a:[3,0,-9.81]}]){
+    const profile={structural,shear,bend};
+    const row=clothCase(method,60,8,true,.03,6,true,method==="pbd",load.a,profile);
+    if(row.edgeCounts.bend!==(bend===null?0:48)||row.anchor_error_m>1e-12||row.penetration_m>1e-12||!Object.values(row.familyStrain).every(Number.isFinite))throw Error("family grid oracle");
+    familyCases.push({...row,profile,load:load.id});
+  }
+  const familyEffects={};
+  for(const factor of ["structural","shear","bend"]){
+    const pairs=familyCases.filter(c=>c.profile[factor]===(factor==="bend"?null:.00001)).map(c=>{
+      const other=familyCases.find(d=>d.method===c.method&&d.load===c.load&&d.profile[factor]===.00004&&Object.keys(c.profile).every(k=>k===factor||d.profile[k]===c.profile[k]));
+      if(!other)throw Error("missing paired family treatment");
+      return Math.max(...["structural","shear"].map(k=>Math.abs(other.familyStrain[k]-c.familyStrain[k])));
+    });
+    if(pairs.length!==16||Math.max(...pairs)<=1e-6)throw Error("insensitive family factor "+factor);
+    familyEffects[factor]={paired_cases:pairs.length,max_strain_delta:Math.max(...pairs)};
+  }
+  let badFamily=0;for(const profile of [{...uniform,shear:0},{...uniform,structural:NaN},{...uniform,bend:-1},{}])try{clothCase("xpbd",60,8,true,.03,6,true,false,[0,0,-9.81],profile);}catch(e){if(e.message!=="invalid family compliance")throw e;badFamily++;}
+  const familyRest=clothCase("xpbd",60,8,true,.03,6,true,false,[0,0,0],{...uniform,bend:.00004});
+  if(familyCases.length!==32||familyCalibration.length!==24||badFamily!==4||familyRest.max_edge_strain>1e-12)throw Error("family negative/rest control");
+  return {family_screen:{claim:"synthetic distance constraint families, two-hop bending proxy only; no physical material or native fit",cases:familyCases,calibration:familyCalibration,effects:familyEffects,invalid_rejected:badFamily,rest:familyRest},heldout_load_screen:{claim:"fixed calibrated scalar residual, held-out static synthetic acceleration; no bending, physical equivalence or native fit",cases:heldout,restControls,loadNegative,invalid_rejected:badLoad},isolated_stiffness_screen:{claim:"isolated scalar residual match only; coupled grid and physical material equivalence remain unknown",calibration,invalid_rejected:invalid,matched,matched_max_strain_delta:deltas},lane:"cloth_screen",claim:"narrow synthetic flat-plane contact only; unequal stiffness semantics; not native cloth, NeDO or garment fit",design:"2 methods x 3 time steps x 2 iterations x 2 floor heights; fixed original grid; no performance ranking",cases,negative,damping_screen:{reference_hz:60,normalized,normalizedNegative,dampingRetention,matched_max_strain_delta:normalized.map((x,i)=>x.max_edge_strain-cases[i].max_edge_strain),claim:"one factor isolated; constraint stiffness and iteration effects remain confounded"}};
 }
 function geometry(){
   const tri=[[-1,-1,0],[1,-1,0],[0,1,0]], sq=(a,b)=>a.reduce((s,x,k)=>s+(x-b[k])**2,0);
