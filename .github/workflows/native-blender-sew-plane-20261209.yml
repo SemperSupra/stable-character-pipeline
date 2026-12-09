@@ -1,4 +1,4 @@
-name: Native Blender pinned sewing and floor replay
+name: Native Blender integrated original sewing and contact
 on:
   pull_request:
     paths:
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [pinned_sewing, floor]
+        lane: [plane, cylinder]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -24,7 +24,7 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD
-          sha256sum research/native-blender-sew-plane-20261209/screen.py research/native-blender-sew-plane-20261209/pinned_sew.py
+          sha256sum research/native-blender-sew-plane-20261209/screen.py research/native-blender-sew-plane-20261209/pinned_sew.py research/native-blender-sew-plane-20261209/integrated.py
           timeout 90s sudo apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -qq update
           version="4.0.2+dfsg-1ubuntu8"
           echo "BLENDER_PACKAGE_VERSION=$version"
@@ -37,8 +37,4 @@ jobs:
           LANE: ${{ matrix.lane }}
         run: |
           set -euo pipefail
-          if [ "$LANE" = floor ]; then
-            blender -b -t 2 --python-exit-code 12 --python research/native-blender-sew-plane-20261209/screen.py -- floor
-          else
-            blender -b -t 2 --python-exit-code 12 --python research/native-blender-sew-plane-20261209/pinned_sew.py
-          fi
+          blender -b -t 2 --python-exit-code 12 --python research/native-blender-sew-plane-20261209/integrated.py -- "$LANE"
