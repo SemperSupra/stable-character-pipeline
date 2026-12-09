@@ -31,7 +31,7 @@ func stringValue(m map[string]any,k string)(string,error){
  return v,nil
 }
 func intValue(m map[string]any,k string)(int,error){
- v,ok:=m[k].(float64);if !ok||v<0||v>1e9||float64(int(v))!=v{return 0,fmt.Errorf("MISSING_OR_BAD_INTEGER_%s",k)}
+ v,ok:=m[k].(float64);if !ok||v<0||v>1e15||float64(int(v))!=v{return 0,fmt.Errorf("MISSING_OR_BAD_INTEGER_%s",k)}
  return int(v),nil
 }
 func boolValue(m map[string]any,k string)(bool,error){
