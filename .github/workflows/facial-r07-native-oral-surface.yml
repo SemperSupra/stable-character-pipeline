@@ -39,7 +39,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m py_compile qualification/facial_r07_oral_surface/readback_native.py qualification/facial_r07_oral_surface/score_independent.py qualification/facial_r07_oral_surface/test_score.py
+          python3 -m py_compile qualification/facial_r07_oral_surface/readback_native.py qualification/facial_r07_oral_surface/score_independent.py qualification/facial_r07_oral_surface/test_score.py qualification/facial_r07_oral_surface/probe_jaw_doe.py qualification/facial_r07_oral_surface/score_jaw_doe.py qualification/facial_r07_oral_surface/test_jaw_doe.py
           actor="${{ matrix.actor }}"
           if [[ "$actor" = "lumen" ]]; then blend_sha=193b5da782c2586667d32c36a31ebab10b7ebabeded986c690bbcf53a876a498; manifest_sha=a7b8404760b939ba0a0e343bcfb3b9b055ed011309f893a84a2a92bec4df3d49; fi
           if [[ "$actor" = "morrow" ]]; then blend_sha=e278fc14ff4f42cde7eb194c62e8808e91a837e26311e6fabd77ddb89267ca8b; manifest_sha=2aeb1f62a5b36e347aee9aa5251a4437441139de65d339f57135a7991354d4fc; fi
@@ -64,11 +64,24 @@ jobs:
           set -euo pipefail
           xvfb-run -a python3 -u qualification/facial_r07_oral_surface/readback_native.py --actor "${{ matrix.actor }}" --blend "original-source-native/r06_${{ matrix.actor }}_native.blend" --manifest original-source-native/r06_native_manifest.json --out "$RUNNER_TEMP/r07_${{ matrix.actor }}_native_oral.json"
           sha256sum "$RUNNER_TEMP/r07_${{ matrix.actor }}_native_oral.json"
+      - name: Controlled single-source-frame native jaw-angle DOE, exact baseline collision unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a python3 -u qualification/facial_r07_oral_surface/probe_jaw_doe.py --actor "${{ matrix.actor }}" --blend "original-source-native/r06_${{ matrix.actor }}_native.blend" --manifest original-source-native/r06_native_manifest.json --baseline "$RUNNER_TEMP/r07_${{ matrix.actor }}_native_oral.json" --out "$RUNNER_TEMP/r07_${{ matrix.actor }}_jaw_doe.json"
+          sha256sum "$RUNNER_TEMP/r07_${{ matrix.actor }}_jaw_doe.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: r07-native-oral-${{ matrix.actor }}
           path: ${{ runner.temp }}/r07_${{ matrix.actor }}_native_oral.json
+          retention-days: 2
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: r07-native-pout-doe-${{ matrix.actor }}
+          path: ${{ runner.temp }}/r07_${{ matrix.actor }}_jaw_doe.json
           retention-days: 2
           if-no-files-found: warn
   independent-native-numerical-falsifier:
@@ -87,6 +100,14 @@ jobs:
         with:
           name: r07-native-oral-morrow
           path: source-morrow
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r07-native-pout-doe-lumen
+          path: doe-lumen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r07-native-pout-doe-morrow
+          path: doe-morrow
       - name: Independent synthetic hostile controls, two native surface sources and source-clock audit
         shell: bash
         run: |
@@ -97,8 +118,19 @@ jobs:
           cp source-morrow/r07_morrow_native_oral.json "$RUNNER_TEMP/r07-native-input/morrow_native_oral.json"
           python3 qualification/facial_r07_oral_surface/score_independent.py --root "$RUNNER_TEMP/r07-native-input" --out "$RUNNER_TEMP/r07-independent-native-oral-surface.json"
           sha256sum "$RUNNER_TEMP/r07-independent-native-oral-surface.json"
+          (cd qualification/facial_r07_oral_surface && python3 -m unittest -v test_jaw_doe.py)
+          mkdir -p "$RUNNER_TEMP/r07-jaw-doe-input"
+          cp doe-lumen/r07_lumen_jaw_doe.json "$RUNNER_TEMP/r07-jaw-doe-input/lumen_jaw_doe.json"
+          cp doe-morrow/r07_morrow_jaw_doe.json "$RUNNER_TEMP/r07-jaw-doe-input/morrow_jaw_doe.json"
+          python3 qualification/facial_r07_oral_surface/score_jaw_doe.py --root "$RUNNER_TEMP/r07-jaw-doe-input" --out "$RUNNER_TEMP/r07-independent-jaw-doe.json"
+          sha256sum "$RUNNER_TEMP/r07-independent-jaw-doe.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: r07-independent-native-oral-geometry-critic
           path: ${{ runner.temp }}/r07-independent-native-oral-surface.json
+          retention-days: 2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r07-independent-jaw-doe-critic
+          path: ${{ runner.temp }}/r07-independent-jaw-doe.json
           retention-days: 2
