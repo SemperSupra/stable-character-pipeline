@@ -58,6 +58,6 @@ class AdversarialCausalSourceTests(unittest.TestCase):
   rows=review_record(test_double(),"lumen")
   ranks=pareto(rows)
   self.assertEqual(len(ranks),5)
-  self.assertTrue(all(0<=idx<5 for r in ranks for idx in r["dominated_dose_indices"]))
+  self.assertTrue(all(0<=idx<5 for r in ranks for idx in r["dominated_by_dose_indices"]))
 
 if __name__=="__main__":unittest.main()
