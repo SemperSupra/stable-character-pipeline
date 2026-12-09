@@ -93,7 +93,6 @@ def audit_actor(actor,root):
  originals=orig["source_pose_trace"]
  frozen=rec["frozen_source_controls"]
  rows=rec["evaluated_world_surface_rows"]
- if len(originals)!=len(frozen)!=48:raise ValueError("MISSING_CONTROLS")
  if len(originals)!=48 or len(frozen)!=48 or len(rows)!=48*len(GRID):
   raise ValueError("SOURCE_FRAME_GRID_CARDINALITY")
  bydose={d:[] for d in GRID}
