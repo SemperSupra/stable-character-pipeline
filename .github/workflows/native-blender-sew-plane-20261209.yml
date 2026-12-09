@@ -1,4 +1,4 @@
-name: Native Blender hanging coupon response
+name: Native Blender hanging coupon geometry holdouts
 on:
   pull_request:
     paths:
@@ -24,7 +24,7 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD
-          sha256sum research/native-blender-sew-plane-20261209/screen.py research/native-blender-sew-plane-20261209/pinned_sew.py research/native-blender-sew-plane-20261209/integrated.py research/native-blender-sew-plane-20261209/resolution.py research/native-blender-sew-plane-20261209/coupon.py
+          sha256sum research/native-blender-sew-plane-20261209/screen.py research/native-blender-sew-plane-20261209/pinned_sew.py research/native-blender-sew-plane-20261209/integrated.py research/native-blender-sew-plane-20261209/resolution.py research/native-blender-sew-plane-20261209/coupon.py research/native-blender-sew-plane-20261209/coupon_geometry.py
           timeout 90s sudo apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -qq update
           version="4.0.2+dfsg-1ubuntu8"
           echo "BLENDER_PACKAGE_VERSION=$version"
@@ -37,4 +37,4 @@ jobs:
           LANE: ${{ matrix.lane }}
         run: |
           set -euo pipefail
-          blender -b -t 2 --python-exit-code 12 --python research/native-blender-sew-plane-20261209/coupon.py -- "$LANE"
+          blender -b -t 2 --python-exit-code 12 --python research/native-blender-sew-plane-20261209/coupon_geometry.py -- "$LANE"
