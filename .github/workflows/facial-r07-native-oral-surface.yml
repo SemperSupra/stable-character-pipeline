@@ -1,0 +1,104 @@
+name: R07 native real evaluated original lip geometry and independent oral-surface critic
+on:
+  pull_request:
+    paths:
+      - "qualification/facial_r07_oral_surface/**"
+      - ".github/workflows/facial-r07-native-oral-surface.yml"
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: facial-r07-oral-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  fresh-native-bpy-world-surfaces:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        actor: [lumen, morrow]
+    env:
+      OMP_NUM_THREADS: '2'
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r06-original-actor-${{ matrix.actor }}
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 48316313753
+          github-token: ${{ github.token }}
+          path: original-source-native
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Preflight code + original native SHA/rights before expensive wheel download
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile qualification/facial_r07_oral_surface/readback_native.py qualification/facial_r07_oral_surface/score_independent.py qualification/facial_r07_oral_surface/test_score.py
+          actor="${{ matrix.actor }}"
+          if [[ "$actor" = "lumen" ]]; then blend_sha=193b5da782c2586667d32c36a31ebab10b7ebabeded986c690bbcf53a876a498; manifest_sha=a7b8404760b939ba0a0e343bcfb3b9b055ed011309f893a84a2a92bec4df3d49; fi
+          if [[ "$actor" = "morrow" ]]; then blend_sha=e278fc14ff4f42cde7eb194c62e8808e91a837e26311e6fabd77ddb89267ca8b; manifest_sha=2aeb1f62a5b36e347aee9aa5251a4437441139de65d339f57135a7991354d4fc; fi
+          echo "$blend_sha  original-source-native/r06_${actor}_native.blend" | sha256sum -c -
+          echo "$manifest_sha  original-source-native/r06_native_manifest.json" | sha256sum -c -
+      - name: Install source-qualified free CPU Blender Python wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb libegl1 libgl1 libopengl0 libglx-mesa0 libosmesa6
+          mkdir -p "$RUNNER_TEMP/r07-wheels"
+          python3 -m pip download --disable-pip-version-check --no-deps --only-binary=:all: --dest "$RUNNER_TEMP/r07-wheels" "bpy==4.5.0"
+          wheel="$(find "$RUNNER_TEMP/r07-wheels" -maxdepth 1 -name "bpy-4.5.0*.whl" -type f | head -1)"
+          test -f "$wheel"
+          printf "%s  %s\n" "666c9355869eb7025a3f771339f7871f55430ce89491a505d48dc96477430a8c" "$wheel" | sha256sum -c -
+          python3 -m pip install --disable-pip-version-check --no-cache-dir "$wheel"
+          xvfb-run -a python3 -c 'import bpy;assert bpy.app.version[:3]==(4,5,0);print(bpy.app.version_string)'
+      - name: Cold native evaluated actual 3D upper/lower lip and intersections, 48 frames
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a python3 -u qualification/facial_r07_oral_surface/readback_native.py --actor "${{ matrix.actor }}" --blend "original-source-native/r06_${{ matrix.actor }}_native.blend" --manifest original-source-native/r06_native_manifest.json --out "$RUNNER_TEMP/r07_${{ matrix.actor }}_native_oral.json"
+          sha256sum "$RUNNER_TEMP/r07_${{ matrix.actor }}_native_oral.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: r07-native-oral-${{ matrix.actor }}
+          path: ${{ runner.temp }}/r07_${{ matrix.actor }}_native_oral.json
+          retention-days: 2
+          if-no-files-found: warn
+  independent-native-numerical-falsifier:
+    needs: fresh-native-bpy-world-surfaces
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r07-native-oral-lumen
+          path: source-lumen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r07-native-oral-morrow
+          path: source-morrow
+      - name: Independent synthetic hostile controls, two native surface sources and source-clock audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd qualification/facial_r07_oral_surface && python3 -m unittest -v test_score.py)
+          mkdir -p "$RUNNER_TEMP/r07-native-input"
+          cp source-lumen/r07_lumen_native_oral.json "$RUNNER_TEMP/r07-native-input/lumen_native_oral.json"
+          cp source-morrow/r07_morrow_native_oral.json "$RUNNER_TEMP/r07-native-input/morrow_native_oral.json"
+          python3 qualification/facial_r07_oral_surface/score_independent.py --root "$RUNNER_TEMP/r07-native-input" --out "$RUNNER_TEMP/r07-independent-native-oral-surface.json"
+          sha256sum "$RUNNER_TEMP/r07-independent-native-oral-surface.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r07-independent-native-oral-geometry-critic
+          path: ${{ runner.temp }}/r07-independent-native-oral-surface.json
+          retention-days: 2
