@@ -103,6 +103,16 @@ function arcNode(p,f,total){
   req(bounds[0]<=f*total[1]+.0002&&bounds[1]>=f*total[0]-.0002,'arc fraction bounds')
   return {t,point,bounds,replay}
 }
+function lengthDiagnostic(A,B){
+  const signed=[A[0]-B[1],A[1]-B[0]]
+  const raw=signed[0]>0||signed[1]<0?'DISJOINT_LENGTH_BOUNDS':'OVERLAPPING_LENGTH_BOUNDS'
+  // Floating chord/control-polygon estimates are not directed-rounded
+  // intervals. A small computed separation is unresolved, not certified.
+  // This margin is an exploratory numerical diagnostic, not fit tolerance.
+  const margin=.0001
+  const gap=Math.max(signed[0],-signed[1],0)
+  return {signed,raw,margin,classification:gap>margin?'OBSERVED_SEPARATION_ABOVE_DIAGNOSTIC_MARGIN':'NUMERICALLY_UNRESOLVED'}
+}
 function matchedSeam(front,back,pair,pitch){
   validatePair(pair,front,back)
   req(Number.isFinite(pitch)&&pitch>0,'invalid pitch')
@@ -126,9 +136,10 @@ function matchedSeam(front,back,pair,pitch){
     samples.push({fraction:f,front_t:x.t,back_t:y.t,front_point:x.point,back_point:y.point})
     previous={x,y}
   }
-  const signed=[A[0]-B[1],A[1]-B[0]],lengthClass=signed[0]>0||signed[1]<0?'DISJOINT_LENGTH_BOUNDS':'OVERLAPPING_LENGTH_BOUNDS'
+  const diagnostic=lengthDiagnostic(A,B),signed=diagnostic.signed,lengthClass=diagnostic.classification
   return {role:pair.role,copy:pair.copy,pitch_mm:pitch,intervals:n,front_bounds_mm:A,back_bounds_mm:B,
     independent_front_mm:L,independent_back_mm:R,signed_gap_bounds_mm:signed,length_class:lengthClass,
+    raw_length_class:diagnostic.raw,diagnostic_margin_mm:diagnostic.margin,
     max_local_gap_mm:maxLocalGap,max_fraction_replay_mm:maxReplay,samples,physical_sewing:'NOT_RUN'}
 }
 function matchingControls(){
@@ -140,7 +151,10 @@ function matchingControls(){
   req(l[0]<=m+.0001&&m<=l[1]+.0001,'curved arc oracle')
   const reverse=stretched.slice().reverse()
   req(dist(arcNode(stretched,.25,l).point,arcNode(reverse,.75,arc(reverse)).point)<.001,'reversal oracle')
-  return 4
+  req(lengthDiagnostic([60,60],[60+2e-14,60+2e-14]).classification==='NUMERICALLY_UNRESOLVED','roundoff false separation')
+  req(lengthDiagnostic([60,60],[72,72]).classification==='OBSERVED_SEPARATION_ABOVE_DIAGNOSTIC_MARGIN','genuine absolute mismatch hidden')
+  req(lengthDiagnostic([59.999,60.001],[60,60.002]).classification==='NUMERICALLY_UNRESOLVED','overlap is not equivalence')
+  return 7
 }
 const matchingRows=[]
 function draft(scale,chest,sa){
