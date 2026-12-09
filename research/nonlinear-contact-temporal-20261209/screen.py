@@ -304,7 +304,18 @@ def causal_choice(m,cold,t,history,targets,budget):
     if rp<rc:return pred,2,"gradient_admitted",audit
     return cold,2,"gradient_rejected",audit
 
-def held_experiment(lane,aligned=False):
+def curved_target(m,lane,frame):
+    # Frozen spatially nonuniform prescribed target; same thresholds and solver.
+    zs,shifts,amp=({"ramp":([.115,.067,.019,-.029,-.077,-.125],[0.,.004,.008,.012,.016,.020],[0.,.018,.034,.048,.054,.040]),
+                    "reversal":([.11,.062,.014,-.034,-.082,-.034],[0.,.004,.008,.012,.016,.004],[0.,.020,.040,.060,.045,.025])}[lane])
+    out=[]
+    for x,y,_ in m["rest"]:
+        u=x/((m["n"]-1)*.09);w=y/((m["n"]-1)*.09)
+        wave=amp[frame]*math.sin(math.pi*(u+.18*frame))*math.sin(math.pi*w)
+        out.extend((x+shifts[frame]*w,y+amp[frame]*.12*math.sin(math.pi*u)*w,zs[frame]+wave))
+    return out
+
+def held_experiment(lane,aligned=False,curved=False):
     names=("cold","energy_selector","causal")
     records=[]
     for n in (4,5):
@@ -312,7 +323,7 @@ def held_experiment(lane,aligned=False):
             m=make(n,k,.4);prev_ref=None;ts=[]
             histories={(b,name):[] for b in (24,64,128) for name in names}
             for frame in range(6):
-                t=held_target(m,lane,frame,aligned);cold=project(m,t)
+                t=curved_target(m,lane,frame) if curved else held_target(m,lane,frame,aligned);cold=project(m,t)
                 ref,rs=reference(m,t,prev_ref);prev_ref=ref
                 require(rs["reference_agreement"],"held reference disagreement")
                 for b in (24,64,128):
@@ -334,7 +345,7 @@ def held_experiment(lane,aligned=False):
                         require(row["total_calls"]<=b and row["energy_gap"]>=-1e-8,"held budget/reference")
                         require(row["total_calls"]==row["gradient_calls"]+row["energy_only_calls"],"held count")
                         methods[name]=row
-                    records.append(dict(n=n,k=k,frame=frame,budget=b,methods=methods))
+                    records.append(dict(n=n,k=k,frame=frame,budget=b,methods=methods,**(dict(reference_active_vertices=rs['active_vertices'],reference_kkt=rs['kkt']) if curved else {})))
                 ts.append(t)
     require(len(records)==72,"held coverage")
     m=make(4,3.,.4);t=held_target(m,lane,0);cold=project(m,t)
@@ -361,7 +372,7 @@ def held_experiment(lane,aligned=False):
         bad=project(m,[v+1. for v in cold])
         _,cost,why,audit=causal_choice(m,cold,t,[bad,bad],target_history,24)
         require(cost==2 and why=="gradient_rejected" and audit["predicted_kkt"]>=audit["cold_kkt"],"negative gradient control")
-    mark="CAUSAL_ALIGNED" if aligned else "CAUSAL_HELD"
+    mark="CAUSAL_CURVED" if curved else ("CAUSAL_ALIGNED" if aligned else "CAUSAL_HELD")
     print(mark+"_BEGIN")
     print(json.dumps(dict(lane=lane,scope="held-out prescribed quasi-static targets; causal feature and counted gradient probes, not physical integration",records=records,summary=summary,controls=4 if aligned else 2),allow_nan=False,sort_keys=True))
     print(mark+"_END")
@@ -370,4 +381,5 @@ if __name__=="__main__":
     main()
     held_experiment(sys.argv[1])
     held_experiment(sys.argv[1],aligned=True)
+    held_experiment(sys.argv[1],curved=True)
 
