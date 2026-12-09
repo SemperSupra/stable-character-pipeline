@@ -8,7 +8,7 @@ PACKS={
  "suits01":{"url":"https://files.makehumancommunity.org/asset_packs/suits01/suits01_cc0.zip","catalog":"https://static.makehumancommunity.org/assets/assetpacks/suits01.html","license":"CC0","candidates":["toigo_female_suit","toigo_male_suit_3"],"max_bytes":80000000},
 }
 def classify(headers):
-    if any(re.search(r"(?i)\b(?:A?GPL|LGPL|CC[- ]?BY|copyright)\b",h) for h in headers):
+    if any(re.search(r"(?i)\b(?:A?GPL|LGPL)(?:[- ]?v?\d+(?:\.\d+)?)?\b|\bCC[- ]?BY\b|\bcopyright\b",h) for h in headers):
         return "HOLD_CONFLICT_OR_OTHER"
     if any(re.search(r"(?i)\bCC\s*0\b",h) for h in headers):
         return "CC0_HEADER_ONLY"
@@ -45,6 +45,16 @@ def main():
         assert result["counts"]=={"CC0_HEADER_ONLY":1,"HOLD_CONFLICT_OR_OTHER":1,"HOLD_UNKNOWN":1}
         assert not result["asset_use_admitted"]
         print("CONTROL_PASS 7; original ZIP controls in separate unittest")
+        return
+    if pack.startswith("replay:"):
+        name=pack.split(":",1)[1]
+        observed=json.loads(pathlib.Path(__file__).with_name("extended_native_headers.json").read_text())[name]
+        counts={k:sum(classify(r["license_headers"])==k for r in observed["rows"]) for k in ("CC0_HEADER_ONLY","HOLD_CONFLICT_OR_OTHER","HOLD_UNKNOWN")}
+        expected={"dress01":(12,1,0),"skirts01":(4,2,0),"suits01":(8,0,0)}[name]
+        assert tuple(counts.values())==expected and len(observed["rows"])==sum(expected)
+        print("RECEIPT_BEGIN")
+        print(json.dumps({"pack":name,"archive_sha256":observed["archive_sha256"],"native_run":observed["native_run"],"native_job":observed["job"],"counts":counts,"asset_use_admitted":False,"replayed_metadata_only":True},sort_keys=True))
+        print("RECEIPT_END")
         return
     if pack not in PACKS:
         raise ValueError("unapproved pack")
