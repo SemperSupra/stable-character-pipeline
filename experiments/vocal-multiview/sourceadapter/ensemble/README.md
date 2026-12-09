@@ -1,0 +1,9 @@
+# R11-B: multisource causal ensemble timeline — original synthetic only
+
+This workcell composes multiple existing R10 `sourceadapter.Admit` identities and **reuses** R10 `Admitted.FrameAt` at exact local PCM sample positions. It does NOT mix or synthesize an audio signal, generate anatomy, operate private v0, or replace the accepted `scene_audio.v1` mixer. It creates a bounded machine-readable timeline for humans, deterministic automation and agents to see which sources are valid for which scene/video frame.
+
+Three original public sine fixtures have distinct source IDs, 2/3/1-second durations, 0/0.1/0.5-second exact-sample start offsets and start-/post-sample state semantics. This covers overlapping actors, at-start HOLD, NOT_STARTED, ENDED, and READY states, and a 4-second scene at 20/1, 30000/1001, 60000/1001 fps. No time-base float conversions or inferred voice-person identifications. The Go source checks unique actor/source IDs, independently supplied source revision/WAV hash, scene time bounds, source duration, and real raw PCM bytes; the authoritative R10 source resolver enforces non-future and max-age state.
+
+Run `cd experiments/vocal-multiview/sourceadapter && GOPROXY=off go test -race -count=1 ./... && GOPROXY=off go vet ./...`, then `go run ./cmd/ensemble-demo > /tmp/ensemble.json`. The public runner invokes the Go CLI and separately validates **all** global and local timestamps and statuses using Python's exact `Fraction` oracle, including deliberately corrupted frame and source IDs. All evidence is text/JSON only; no protected character data or audio binaries are published.
+
+Current v0 scope intentionally caps the scene at 10 seconds, sources at four, rate at 48 kHz, and frame-rate numerator/denominator at 120000/1001. Cases requiring distinct clock domains, asynchronous onset jitter, audio resampling, actual acoustic mixing, contact physics or real anatomical motion remain HOLD for separately admitted source-owned experiments.
