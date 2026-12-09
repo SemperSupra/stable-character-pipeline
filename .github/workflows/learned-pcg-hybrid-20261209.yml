@@ -1,0 +1,31 @@
+name: Hybrid learned PCG screening
+on:
+  pull_request:
+    paths:
+      - 'research/learned-pcg-hybrid-20261209/**'
+      - '.github/workflows/learned-pcg-hybrid-20261209.yml'
+permissions:
+  contents: read
+jobs:
+  screen:
+    name: seed-${{ matrix.seed }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [17, 29, 43]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Native energy training and held-out comparisons
+        env:
+          SEED: ${{ matrix.seed }}
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 --version
+          sha256sum research/learned-pcg-hybrid-20261209/screen.py research/learned-triangle-membrane-20261209/screen.py
+          python3 research/learned-pcg-hybrid-20261209/screen.py "$SEED"
