@@ -1,0 +1,94 @@
+name: R06 new original pout yawn wake - two native morphology and independent video critics
+on:
+  pull_request:
+    paths:
+      - "qualification/facial_r06_new_activity/**"
+      - ".github/workflows/facial-r06-native-activity.yml"
+permissions:
+  contents: read
+concurrency:
+  group: facial-r06-native-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-actor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 27
+    strategy:
+      fail-fast: false
+      matrix:
+        actor: [lumen, morrow]
+    env:
+      OMP_NUM_THREADS: "2"
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+      - name: Preflight source syntax before package acquisition
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile qualification/facial_r06_new_activity/build_native.py qualification/facial_r06_new_activity/readback_native.py qualification/facial_r06_new_activity/observe_independent.py
+      - name: Exact source Python/Blender wheel and free software renderer
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb ffmpeg libegl1 libgl1 libopengl0 libglx-mesa0 libosmesa6
+          mkdir -p "$RUNNER_TEMP/wheels" "$RUNNER_TEMP/r06/${{ matrix.actor }}"
+          python3 -m pip download --disable-pip-version-check --no-deps --only-binary=:all: -d "$RUNNER_TEMP/wheels" "bpy==4.5.0"
+          wheel="$(find "$RUNNER_TEMP/wheels" -maxdepth 1 -name 'bpy-4.5.0*.whl' -type f | head -1)"
+          test -f "$wheel"
+          printf '%s  %s\n' "666c9355869eb7025a3f771339f7871f55430ce89491a505d48dc96477430a8c" "$wheel" | sha256sum --check
+          python3 -m pip install --disable-pip-version-check --no-cache-dir "$wheel"
+          xvfb-run -a python3 -c 'import bpy;print(bpy.app.version_string);assert bpy.app.version[:3]==(4,5,0)'
+      - name: Real native source-original face rig, GLB and 48 camera frames
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a python3 -u qualification/facial_r06_new_activity/build_native.py -- --actor "${{ matrix.actor }}" --out "$RUNNER_TEMP/r06/${{ matrix.actor }}"
+          ffmpeg -nostdin -v error -y -framerate 24 -start_number 1 -i "$RUNNER_TEMP/r06/${{ matrix.actor }}/frames/frame_%03d.png" -frames:v 48 -c:v libx264 -preset veryfast -crf 27 -pix_fmt yuv420p "$RUNNER_TEMP/r06/${{ matrix.actor }}/r06_${{ matrix.actor }}_animation.mp4"
+      - name: Native fresh Blender process and evaluated jaw/shape/eyes readback
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a python3 -u qualification/facial_r06_new_activity/readback_native.py -- --actor "${{ matrix.actor }}" --out "$RUNNER_TEMP/r06/${{ matrix.actor }}"
+          sha256sum "$RUNNER_TEMP/r06/${{ matrix.actor }}/r06_native_readback.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: r06-original-actor-${{ matrix.actor }}
+          path: ${{ runner.temp }}/r06/${{ matrix.actor }}/
+          retention-days: 2
+          if-no-files-found: warn
+  independent-native-media:
+    needs: native-actor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 11
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r06-original-actor-lumen
+          path: native-original/lumen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r06-original-actor-morrow
+          path: native-original/morrow
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Independently decode all H264 RGB frames, validate real GLB skins, two morphologies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 qualification/facial_r06_new_activity/observe_independent.py native-original r06-independent-media.json
+          sha256sum r06-independent-media.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r06-independent-new-activity-evidence
+          path: r06-independent-media.json
+          retention-days: 2
