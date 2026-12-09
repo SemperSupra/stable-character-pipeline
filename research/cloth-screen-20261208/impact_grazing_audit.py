@@ -11,6 +11,11 @@ import math
 
 import impact_clock as target
 
+# This research program intentionally relies on its adversarial assertions.
+# Fail closed when Python is invoked with -O/PYTHONOPTIMIZE.
+if not __debug__:
+    raise RuntimeError("HARD_RED: optimized Python disables audit assertions")
+
 EQ = D('0.06')
 PREC = 65
 STEPS = 126
