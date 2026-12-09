@@ -1,0 +1,177 @@
+name: R08 full source-original facial pout jaw DOE and independent H264 visual
+on:
+  pull_request:
+    paths:
+      - "qualification/facial_r08_temporal_pout/**"
+      - ".github/workflows/facial-r08-full-timeline-pout.yml"
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: facial-r08-temporal-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-producer-full-timeline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 27
+    strategy:
+      fail-fast: false
+      matrix:
+        actor: [lumen, morrow]
+    env:
+      OMP_NUM_THREADS: '2'
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: 'e6fa0235c396baaeb299c4291adfa579a205ed72'
+          path: pinned-r07-native
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r06-original-actor-${{ matrix.actor }}
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 48316313753
+          github-token: ${{ github.token }}
+          path: original-source-native
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Preflight code and exact original source bytes before wheel acquisition
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile qualification/facial_r08_temporal_pout/produce_native.py qualification/facial_r08_temporal_pout/score_temporal.py qualification/facial_r08_temporal_pout/test_score.py
+          actor="${{ matrix.actor }}"
+          case "$actor" in
+            lumen) bs=193b5da782c2586667d32c36a31ebab10b7ebabeded986c690bbcf53a876a498;ms=a7b8404760b939ba0a0e343bcfb3b9b055ed011309f893a84a2a92bec4df3d49;;
+            morrow) bs=e278fc14ff4f42cde7eb194c62e8808e91a837e26311e6fabd77ddb89267ca8b;ms=2aeb1f62a5b36e347aee9aa5251a4437441139de65d339f57135a7991354d4fc;;
+            *) exit 44;;
+          esac
+          echo "$bs  original-source-native/r06_${actor}_native.blend" | sha256sum -c -
+          echo "$ms  original-source-native/r06_native_manifest.json" | sha256sum -c -
+      - name: Pinned public 4.5.0 bpy CPU and original scene codec prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb ffmpeg libegl1 libgl1 libopengl0 libglx-mesa0 libosmesa6
+          mkdir -p "$RUNNER_TEMP/r08-bpy"
+          python3 -m pip download --disable-pip-version-check --no-deps --only-binary=:all: --dest "$RUNNER_TEMP/r08-bpy" "bpy==4.5.0"
+          wheel="$(find "$RUNNER_TEMP/r08-bpy" -maxdepth 1 -name "bpy-4.5.0*.whl" -type f | head -1)"
+          test -f "$wheel"
+          printf "%s  %s\n" "666c9355869eb7025a3f771339f7871f55430ce89491a505d48dc96477430a8c" "$wheel" | sha256sum -c -
+          python3 -m pip install --disable-pip-version-check --no-cache-dir "$wheel"
+          xvfb-run -a python3 -c 'import bpy;assert bpy.app.version[:3]==(4,5,0)'
+      - name: Independently source-verified 48-frame x four dose actual Blender meshes and derived disposable scene
+        shell: bash
+        env:
+          PYTHONPATH: ${{ github.workspace }}/pinned-r07-native/qualification/facial_r07_oral_surface
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/r08/${{ matrix.actor }}"
+          xvfb-run -a python3 -u qualification/facial_r08_temporal_pout/produce_native.py --actor "${{ matrix.actor }}" --blend "original-source-native/r06_${{ matrix.actor }}_native.blend" --manifest original-source-native/r06_native_manifest.json --out "$out"
+          ffmpeg -v error -nostdin -y -framerate 24 -start_number 1 -i "$out/frames/frame_%03d.png" -frames:v 48 -c:v libx264 -preset veryfast -crf 27 -pix_fmt yuv420p -threads 1 "$out/r08_${{ matrix.actor }}_derived_jaw_050.mp4"
+          sha256sum "$out/r08_temporal_doe_source_receipt.json" "$out/r08_${{ matrix.actor }}_derived_jaw_050.blend" "$out/r08_${{ matrix.actor }}_derived_jaw_050.glb" "$out/r08_${{ matrix.actor }}_derived_jaw_050.mp4"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: r08-native-temporal-${{ matrix.actor }}
+          path: ${{ runner.temp }}/r08/${{ matrix.actor }}/
+          retention-days: 2
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: r08-video-only-${{ matrix.actor }}
+          path: ${{ runner.temp }}/r08/${{ matrix.actor }}/r08_${{ matrix.actor }}_derived_jaw_050.mp4
+          retention-days: 2
+          if-no-files-found: error
+  independent-source-blind-visual:
+    needs: native-producer-full-timeline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        actor: [lumen, morrow]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: '034c1bb16abe943c75d55f9f1ce77af9824836da'
+          path: pinned-r07-inverse
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r08-video-only-${{ matrix.actor }}
+          path: derived-video-only
+      - name: Install source-only independent FFmpeg visual observer
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Observe actual derived video WITHOUT Blender/manifest/jaw treatment/source truth
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 pinned-r07-inverse/qualification/facial_r07_video_inverse/observe_video.py --video "derived-video-only/r08_${{ matrix.actor }}_derived_jaw_050.mp4" --out "$RUNNER_TEMP/r08_${{ matrix.actor }}_candidate_observation.json"
+          sha256sum "$RUNNER_TEMP/r08_${{ matrix.actor }}_candidate_observation.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r08-blind-visual-${{ matrix.actor }}
+          path: ${{ runner.temp }}/r08_${{ matrix.actor }}_candidate_observation.json
+          retention-days: 2
+  independent-actual-native-and-video-critic:
+    needs: [native-producer-full-timeline, independent-source-blind-visual]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r06-original-actor-lumen
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 48316313753
+          github-token: ${{ github.token }}
+          path: original/lumen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r06-original-actor-morrow
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 48316313753
+          github-token: ${{ github.token }}
+          path: original/morrow
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r08-native-temporal-lumen
+          path: native/lumen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r08-native-temporal-morrow
+          path: native/morrow
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r08-blind-visual-lumen
+          path: observations/lumen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r08-blind-visual-morrow
+          path: observations/morrow
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Independently replay immutable source, native 48f/4doses, actual H264 RGB and hostile source controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd qualification/facial_r08_temporal_pout && R08_REPLAY_ROOT="$GITHUB_WORKSPACE" python3 -m unittest -v test_score.py)
+          python3 qualification/facial_r08_temporal_pout/score_temporal.py --root "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/r08-independent-full-timeline.json"
+          sha256sum "$RUNNER_TEMP/r08-independent-full-timeline.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r08-independent-full-timeline-native-video-critic
+          path: ${{ runner.temp }}/r08-independent-full-timeline.json
+          retention-days: 2
