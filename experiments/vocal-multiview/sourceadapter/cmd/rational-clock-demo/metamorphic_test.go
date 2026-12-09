@@ -8,6 +8,7 @@ import (
  "encoding/json"
  "fmt"
  "strings"
+ "sort"
  "testing"
 
  sa "example.invalid/vocal-sourceadapter-research"
@@ -90,7 +91,9 @@ func TestIndependentRawKeyMetamorphism(t *testing.T) {
   if _,err:=decodeEnvelope(data);err==nil {t.Fatalf("raw false accept: %s",label)}
   rejects++
  }
- for key,value:=range fields {
+ keys:=make([]string,0,len(fields));for key:=range fields {keys=append(keys,key)};sort.Strings(keys)
+ for _,key:=range keys {
+  value:=fields[key]
   delete(fields,key); missing,_:=json.Marshal(fields);reject("missing "+key,missing)
   alias:=strings.ToUpper(key);fields[alias]=value; changed,_:=json.Marshal(fields);reject("alias "+key,changed);delete(fields,alias)
   fields[key]=value
