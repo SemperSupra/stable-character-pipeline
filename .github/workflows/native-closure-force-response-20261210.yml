@@ -1,0 +1,40 @@
+name: Native original closure force response
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/native-closure-force-response-20261210.yml'
+      - 'research/native-closure-force-response-20261210/**'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [5, 8]
+    name: Native closure n=${{ matrix.n }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify unchanged donor and acquire pinned Blender
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          test "$(git hash-object research/native-garment-closures-and-skin-uv-20261210/closure.py)" = ff4a1f767ff981b75d8f53a257577066387c23b6
+          sha256sum research/native-garment-closures-and-skin-uv-20261210/closure.py research/native-closure-force-response-20261210/force_response.py
+          python3 -m py_compile research/native-closure-force-response-20261210/force_response.py
+          timeout 90s sudo apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -qq update
+          version="4.0.2+dfsg-1ubuntu8"
+          timeout 240s sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -y -qq install --no-install-recommends "blender=$version"
+          dpkg-query -W blender
+          echo "aab13f2e20400a7bc161813151acfe4586889aa964624f7a0bcfdfc066f9749d  $(command -v blender)" | sha256sum -c -
+      - name: Execute original synthetic force-setting DOE
+        env:
+          N: ${{ matrix.n }}
+        run: |
+          set -euo pipefail
+          blender -b -t 2 --python-exit-code 12 --python research/native-closure-force-response-20261210/force_response.py -- "$N"
