@@ -1,0 +1,176 @@
+name: R09 original localized lower-lip native full 48f and source-blind visual
+on:
+  pull_request:
+    paths:
+      - "qualification/facial_r09_local_lip/**"
+      - ".github/workflows/facial-r09-local-lip.yml"
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: facial-r09-local-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-original-native-lip-doe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 27
+    strategy:
+      fail-fast: false
+      matrix:
+        actor: [lumen, morrow]
+    env:
+      OMP_NUM_THREADS: '2'
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: 'e6fa0235c396baaeb299c4291adfa579a205ed72'
+          path: pinned-r07-native
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r06-original-actor-${{ matrix.actor }}
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 48316313753
+          github-token: ${{ github.token }}
+          path: source-original
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Preflight all original-source SHA/camera/rights and Python syntax before installing bpy
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile qualification/facial_r09_local_lip/produce_native.py qualification/facial_r09_local_lip/score_independent.py qualification/facial_r09_local_lip/test_score.py
+          actor="${{ matrix.actor }}"
+          case "$actor" in
+            lumen) bs=193b5da782c2586667d32c36a31ebab10b7ebabeded986c690bbcf53a876a498;ms=a7b8404760b939ba0a0e343bcfb3b9b055ed011309f893a84a2a92bec4df3d49;;
+            morrow) bs=e278fc14ff4f42cde7eb194c62e8808e91a837e26311e6fabd77ddb89267ca8b;ms=2aeb1f62a5b36e347aee9aa5251a4437441139de65d339f57135a7991354d4fc;;
+            *) exit 44;;
+          esac
+          echo "$bs  source-original/r06_${actor}_native.blend" | sha256sum -c -
+          echo "$ms  source-original/r06_native_manifest.json" | sha256sum -c -
+      - name: Install pinned first-party-free native bpy CPU and headless framebuffer
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb ffmpeg libegl1 libgl1 libopengl0 libglx-mesa0 libosmesa6
+          mkdir -p "$RUNNER_TEMP/r09-bpy"
+          python3 -m pip download --disable-pip-version-check --no-deps --only-binary=:all: -d "$RUNNER_TEMP/r09-bpy" "bpy==4.5.0"
+          wheel="$(find "$RUNNER_TEMP/r09-bpy" -maxdepth 1 -name "bpy-4.5.0*.whl" -type f | head -1)"
+          test -f "$wheel"
+          printf "%s  %s\n" "666c9355869eb7025a3f771339f7871f55430ce89491a505d48dc96477430a8c" "$wheel" | sha256sum -c -
+          python3 -m pip install --disable-pip-version-check --no-cache-dir "$wheel"
+          xvfb-run -a python3 -c 'import bpy;assert bpy.app.version[:3]==(4,5,0)'
+      - name: Native actual 48f x four-dose localized lip mesh world geometry, independent source
+        shell: bash
+        env:
+          PYTHONPATH: ${{ github.workspace }}/pinned-r07-native/qualification/facial_r07_oral_surface
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/r09/${{ matrix.actor }}"
+          xvfb-run -a python3 -u qualification/facial_r09_local_lip/produce_native.py --actor "${{ matrix.actor }}" --blend "source-original/r06_${{ matrix.actor }}_native.blend" --manifest source-original/r06_native_manifest.json --out "$out"
+          ffmpeg -v error -nostdin -y -framerate 24 -start_number 1 -i "$out/frames/frame_%03d.png" -frames:v 48 -c:v libx264 -preset veryfast -crf 27 -pix_fmt yuv420p -threads 1 "$out/r09_${{ matrix.actor }}_derived_lowerlip_024.mp4"
+          sha256sum "$out/r09_local_lip_native_receipt.json" "$out/r09_${{ matrix.actor }}_derived_lowerlip_024.blend" "$out/r09_${{ matrix.actor }}_derived_lowerlip_024.glb" "$out/r09_${{ matrix.actor }}_derived_lowerlip_024.mp4"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: r09-native-local-lip-${{ matrix.actor }}
+          path: ${{ runner.temp }}/r09/${{ matrix.actor }}/
+          retention-days: 2
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: r09-video-only-${{ matrix.actor }}
+          path: ${{ runner.temp }}/r09/${{ matrix.actor }}/r09_${{ matrix.actor }}_derived_lowerlip_024.mp4
+          retention-days: 2
+          if-no-files-found: error
+  independent-source-blind-visual:
+    needs: source-original-native-lip-doe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix:
+        actor: [lumen, morrow]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: '034c1bb16abe943c75d55f9f1ce77af9824836da'
+          path: pinned-r07-inverse
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r09-video-only-${{ matrix.actor }}
+          path: admitted-video-only
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Source-blind visual activity evidence from derived H264 alone
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 pinned-r07-inverse/qualification/facial_r07_video_inverse/observe_video.py --video "admitted-video-only/r09_${{ matrix.actor }}_derived_lowerlip_024.mp4" --out "$RUNNER_TEMP/r09_${{ matrix.actor }}_derived_video_only.json"
+          sha256sum "$RUNNER_TEMP/r09_${{ matrix.actor }}_derived_video_only.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r09-blind-visual-${{ matrix.actor }}
+          path: ${{ runner.temp }}/r09_${{ matrix.actor }}_derived_video_only.json
+          retention-days: 2
+  independent-native-video-critic:
+    needs: [source-original-native-lip-doe, independent-source-blind-visual]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r06-original-actor-lumen
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 48316313753
+          github-token: ${{ github.token }}
+          path: original/lumen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r06-original-actor-morrow
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 48316313753
+          github-token: ${{ github.token }}
+          path: original/morrow
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r09-native-local-lip-lumen
+          path: native/lumen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r09-native-local-lip-morrow
+          path: native/morrow
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r09-blind-visual-lumen
+          path: visual/lumen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r09-blind-visual-morrow
+          path: visual/morrow
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Independent actual Blender H264/GLB/CAS and hostile source mutation audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd qualification/facial_r09_local_lip && R09_REPLAY_ROOT="$GITHUB_WORKSPACE" python3 -m unittest -v test_score.py)
+          python3 qualification/facial_r09_local_lip/score_independent.py --root "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/r09-independent-local-lip.json"
+          sha256sum "$RUNNER_TEMP/r09-independent-local-lip.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r09-independent-full48-local-lip-native-video-critic
+          path: ${{ runner.temp }}/r09-independent-local-lip.json
+          retention-days: 2
