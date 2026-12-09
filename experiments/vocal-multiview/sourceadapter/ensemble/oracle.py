@@ -8,10 +8,42 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+
+# Never let -O erase this oracle's assertions; fail closed at import time.
+if not __debug__:
+    raise RuntimeError('optimized Python disables oracle evidence checks')
+
+EXPECTED_RATES = ((20,1), (30000,1001), (60000,1001))
+def exact_int(value):
+    return type(value) is int
+
+def optional_int(value):
+    return value is None or exact_int(value)
+
 import wave
 
 
 def verify(receipt: dict, directory: Path) -> int:
+    assert isinstance(receipt, dict)
+    assert all(exact_int(receipt[k]) for k in ('sample_rate_hz', 'duration_samples'))
+    assert isinstance(receipt['sources'], list) and len(receipt['sources']) == 3
+    for s in receipt['sources']:
+        assert all(exact_int(s[k]) for k in ('source_start_sample', 'source_duration_samples', 'state_cadence_samples'))
+    assert isinstance(receipt['sweeps'], list) and len(receipt['sweeps']) == len(EXPECTED_RATES)
+    found_rates = []
+    for sweep in receipt['sweeps']:
+        assert isinstance(sweep, dict) and isinstance(sweep['rate'], dict)
+        fps = sweep['rate']
+        assert exact_int(fps['fps_num']) and exact_int(fps['fps_den'])
+        found_rates.append((fps['fps_num'], fps['fps_den']))
+        assert isinstance(sweep['frames'], list)
+        for frame in sweep['frames']:
+            assert exact_int(frame['frame_index']) and exact_int(frame['global_sample'])
+            assert isinstance(frame['actors'], list)
+            for actor in frame['actors']:
+                assert all(optional_int(actor[k]) for k in ('local_start_sample','state_sample_index','state_effective_sample','state_age_samples'))
+    assert sorted(found_rates) == sorted(EXPECTED_RATES), 'missing, repeated, or unexpected rate'
+
     assert receipt['schema'] == 'vocal_ensemble_timeline.v0'
     assert receipt['classification'] == 'PUBLIC_SYNTHETIC_CANDIDATE_NOT_FINAL'
     assert receipt['result'] == 'PASS_SYNTHETIC_CAUSAL_ENSEMBLE_ONLY'
