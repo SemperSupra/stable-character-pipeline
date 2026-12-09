@@ -15,7 +15,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - name: Recompute eleven unchanged donor and three corrective Git blobs
+      - name: Recompute eight unchanged donor and six corrective Git blobs
         shell: bash
         run: |
           set -euo pipefail
@@ -32,15 +32,15 @@ jobs:
           acbfc107111c9c5c7c11d02c05a1d0b23619109e experiments/vocal-multiview/sourceadapter/rationalrdte/oracle_contract_test.py
           5adbda7a2cfe6be8a623cdbbd511e4570ef803de experiments/vocal-multiview/sourceadapter/rationalrdte/sweep.go
           17b9328f72b913ec5f2025eb04390a2adc99f85b experiments/vocal-multiview/sourceadapter/rationalrdte/sweep_test.go
-          eeea64636d6e5c115fff7e2ac0f76f15e7490c42 .github/workflows/vocal-r11-ensemble.yml
+          3e29c3b648fb77c3b35167ca03cacb83799766e2 .github/workflows/vocal-r11-ensemble.yml
           871be0435acef45834beb339d244ca56feb8e998 experiments/vocal-multiview/sourceadapter/cmd/ensemble-demo/main.go
           1e114b2e4158639626384ad1b38f545768235b00 experiments/vocal-multiview/sourceadapter/ensemble/README.md
           2fe43243bf6422edf734f8faf4997e2123ff323f experiments/vocal-multiview/sourceadapter/ensemble/ensemble.go
           005e0bf111a7a09d6af8a89297693607863ce5a1 experiments/vocal-multiview/sourceadapter/ensemble/ensemble_test.go
-          cb755178d5d3ba52e9e031b39e6cf9b6ead44475 experiments/vocal-multiview/sourceadapter/ensemble/oracle.py
-          ec3d9f32f65c9534eaf58ab81e82fc59c08e32d5 experiments/vocal-multiview/sourceadapter/ensemble/oracle_contract_test.py
+          d5a5e5eef7f9a44f831fa7f932be1855321aced6 experiments/vocal-multiview/sourceadapter/ensemble/oracle.py
+          a9eb403500e1b293dec8b6b2566f4b923e63517c experiments/vocal-multiview/sourceadapter/ensemble/oracle_contract_test.py
           PINNED
-          echo 'PASS eleven unchanged donor and three corrective Git blob identities'
+          echo 'PASS eight unchanged donor and six corrective Git blob identities'
       - name: Actual R10/A/B exact-tree native Go race and cross-workcell regression
         working-directory: experiments/vocal-multiview/sourceadapter
         env:
@@ -94,9 +94,12 @@ jobs:
           "$RUNNER_TEMP/r12-ensemble" -out "$RUNNER_TEMP/r12-ensemble-sources" > "$RUNNER_TEMP/r12-ensemble-joined.json"
           python3 ensemble/oracle.py "$RUNNER_TEMP/r12-ensemble-joined.json" "$RUNNER_TEMP/r12-ensemble-sources"
           python3 ensemble/oracle_contract_test.py "$RUNNER_TEMP/r12-ensemble-joined.json" "$RUNNER_TEMP/r12-ensemble-sources"
-          if python3 -O ensemble/oracle.py "$RUNNER_TEMP/r12-ensemble-joined.json" "$RUNNER_TEMP/r12-ensemble-sources" > "$RUNNER_TEMP/r12-b-optimized.log" 2>&1; then
-            echo 'ERROR: R11-B asserts bypassed'; exit 1
-          fi
-          grep -q 'optimized Python disables oracle evidence checks' "$RUNNER_TEMP/r12-b-optimized.log"
+          for entry in oracle.py oracle_contract_test.py; do
+            if python3 -O "ensemble/$entry" "$RUNNER_TEMP/r12-ensemble-joined.json" "$RUNNER_TEMP/r12-ensemble-sources" > "$RUNNER_TEMP/r12-b-optimized.log" 2>&1; then
+              echo 'ERROR: R11-B asserts bypassed'; exit 1
+            fi
+            grep -q 'optimized Python disables oracle evidence checks' "$RUNNER_TEMP/r12-b-optimized.log"
+          done
+          echo PASS_R12_B_BOTH_ENTRYPOINTS_OPTIMIZED_REFUSAL
           sha256sum "$RUNNER_TEMP/post.join.rational.json" "$RUNNER_TEMP/start.join.rational.json" "$RUNNER_TEMP/r12-ensemble-joined.json"
-          echo 'PASS joined R10/strict R11-A/R11-B2 corpus: 2565 rational plus 440 ensemble observations; synthetic, not source physiology'
+          echo 'PASS joined R10/strict R11-A/strict R11-B corpus: 2565 rational plus 440 ensemble observations; synthetic, not source physiology'
