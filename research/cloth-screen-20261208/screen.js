@@ -230,7 +230,7 @@ function jacobianScreen(){
   const heldRest=[[0,0,0],[.13,.012,.008],[.027,.073,.018],[.062,-.105,-.014],[.174,-.087,.026]];
   const heldInput=heldRest.map((p,i)=>add(p,[[0,0,0],[.003,-.002,.005],[-.006,.004,.014],[.008,-.007,-.009],[-.004,.011,.021]][i]));
   const structural=[[0,1],[0,2],[1,2],[0,3],[1,3],[1,4],[3,4]];
-  function heldSolve(input,mass,method,hz,iterations,order,coupled,numeric){
+  function heldSolve(input,mass,method,hz,iterations,order,coupled,numeric,state=null){
     const p=input.map(v=>v.slice()),constraints=[
       ...hinges.map(ids=>({ids,kind:"angle",target:angle(local(heldRest,ids)),compliance:.00004})),
       ...(coupled?structural.map(ids=>({ids,kind:"length",target:norm(sub(heldRest[ids[0]],heldRest[ids[1]])),compliance:.00001})):[])
@@ -258,7 +258,8 @@ function jacobianScreen(){
     };
     const alpha=constraints.map(c=>c.compliance*hz*hz);
     const k=constraints.map((c,j)=>1-Math.pow(alpha[j]/(get(c).w+alpha[j]),1/iterations));
-    const lambda=constraints.map(()=>0);
+    const lambda=state&&state.initialLambda?state.initialLambda.slice():constraints.map(()=>0);
+    if(lambda.length!==constraints.length||!lambda.every(Number.isFinite))throw Error('invalid multiplier state');
     const sequence=constraints.map((_,j)=>j);
     if(order==="reverse")sequence.reverse();
     for(let it=0;it<iterations;it++)for(const j of sequence){
@@ -270,7 +271,7 @@ function jacobianScreen(){
       c.ids.forEach((id,i)=>p[id]=add(p[id],mul(g[i],mass[id]*dl)));
     }
     if(!p.flat().every(Number.isFinite))throw Error("nonfinite heldout projection");
-    return p;
+    return state?{points:p,lambda}:p;
   }
   const metrics=p=>({
     angle_rad:hinges.map(ids=>wrap(angle(local(p,ids))-angle(local(heldRest,ids)))),
@@ -298,7 +299,60 @@ function jacobianScreen(){
   catch(e){if(!/degenerate/.test(e.message))throw e;degenerateRejected=true;}
   if(!degenerateRejected)throw Error("degenerate heldout mutant accepted");
   const heldout={claim:"static angular/structural coupling on frozen nonplanar synthetic geometry; no time integration or material calibration",rest_points:heldRest,points_before:heldInput,hinges,structural_edges:structural,cases:heldCases,paired,rest_replay_max_m:heldRestReplay,degenerate_rejected:degenerateRejected};
-  return {heldout_coupling:heldout,coupled_strip:strip,claim:"analytic four-free-point signed dihedral gradient; isolated differential and small-step tests only, not a coupled cloth solver or physical fit",cases,invalid_rejected:rejected,sign_mutation_detected:true};
+  // Fixed-step dynamic experiment on the already frozen nonplanar strip.
+  // Position projections followed by measured velocity reconstruction.
+  // Reset XPBD multipliers each step; carry is an explicit hostile variant,
+  // not a claim that all warm-start formulations are invalid.
+  const load=[1.2,-.4,-3.0],duration=.2,zero=[0,0,0];
+  const retention=hz=>Math.pow(.99,60/hz);
+  function dynamic(input,mass,method,hz,iterations,order,coupled,numeric,acceleration=load,carry=false){
+    if(!Array.isArray(acceleration)||acceleration.length!==3||!acceleration.every(Number.isFinite))throw Error("invalid dynamic load");
+    const steps=Math.round(duration*hz),dt=1/hz,r=retention(hz);
+    let p=input.map(v=>v.slice()),v=p.map(()=>[0,0,0]),lambda=null,peakSpeed=0,peakKinetic=0,peakAngular=0,peakEdge=0,peakAnchor=0;
+    for(let n=0;n<steps;n++){
+      const before=p.map(x=>x.slice());
+      const predicted=p.map((x,i)=>mass[i]===0?x.slice():add(x,mul(add(v[i],mul(acceleration,dt)),dt)));
+      const solved=heldSolve(predicted,mass,method,hz,iterations,order,coupled,numeric,{initialLambda:carry?lambda:null});
+      lambda=solved.lambda;
+      p=solved.points;
+      v=p.map((x,i)=>mass[i]===0?[0,0,0]:mul(sub(x,before[i]),r/dt));
+      const m=metrics(p);
+      const kinetic=.5*v.reduce((a,x,i)=>a+(mass[i]>0?dot(x,x)/mass[i]:0),0);
+      peakSpeed=Math.max(peakSpeed,...v.map(norm));peakKinetic=Math.max(peakKinetic,kinetic);
+      peakAngular=Math.max(peakAngular,Math.hypot(...m.angle_rad));peakEdge=Math.max(peakEdge,Math.hypot(...m.edge_relative));
+      peakAnchor=Math.max(peakAnchor,...p.map((x,i)=>mass[i]===0?norm(sub(x,input[i])):0));
+      if(![...p.flat(),...v.flat(),kinetic,peakAngular,peakEdge].every(Number.isFinite))throw Error("nonfinite dynamic trajectory");
+    }
+    return {points:p,velocities:v,steps,peakSpeed,peakKinetic,peakAngular,peakEdge,peakAnchor,final:metrics(p)};
+  }
+  const dynamicCases=[];
+  for(const method of ["pbd","xpbd"])for(const hz of [30,120])for(const iterations of [2,8])for(const mass of [[1,.7,2,.5,1.3],[0,1,2,.5,1.5]])for(const order of ["forward","reverse"])for(const coupled of [false,true]){
+    const a=dynamic(heldInput,mass,method,hz,iterations,order,coupled,false);
+    const b=dynamic(heldInput,mass,method,hz,iterations,order,coupled,true);
+    const pr=maxdiff(a.points,b.points),vr=maxdiff(a.velocities,b.velocities);
+    let centroid=null;
+    if(mass.every(w=>w>0)){
+      const M=mass.reduce((sum,w)=>sum+1/w,0),r=retention(hz),n=a.steps;
+      const shift=mul(load,(n-r*(1-Math.pow(r,n))/(1-r))/(hz*hz*(1-r)));
+      const drift=mul(sum(a.points.map((x,i)=>mul(sub(x,heldInput[i]),1/mass[i]))),1/M);
+      centroid=norm(sub(drift,shift));
+    }
+    if(pr>1e-7||vr>1e-5||a.peakAnchor>1e-12||(centroid!==null&&centroid>1e-10))throw Error("dynamic strip oracle");
+    dynamicCases.push({method,hz,iterations,inverse_masses:mass,order,coupled,...a,fd_position_error_m:pr,fd_velocity_error_m_s:vr,free_centroid_error_m:centroid});
+  }
+  const restDynamic=["pbd","xpbd"].map(m=>dynamic(heldRest,[0,1,2,.5,1.5],m,30,8,"forward",true,false,zero));
+  if(restDynamic.some(x=>maxdiff(x.points,heldRest)>1e-12||x.peakSpeed>1e-10))throw Error("dynamic rest");
+  const reset=dynamic(heldInput,[0,1,2,.5,1.5],"xpbd",30,2,"forward",true,false);
+  const carried=dynamic(heldInput,[0,1,2,.5,1.5],"xpbd",30,2,"forward",true,false,load,true);
+  const carryDelta=maxdiff(reset.points,carried.points);
+  if(carryDelta<1e-6||dynamicCases.length!==64)throw Error("dynamic reset/coverage control");
+  const dynamicPairs=dynamicCases.filter(c=>!c.coupled).map(c=>{
+    const d=dynamicCases.find(x=>x.coupled&&x.method===c.method&&x.hz===c.hz&&x.iterations===c.iterations&&x.order===c.order&&JSON.stringify(x.inverse_masses)===JSON.stringify(c.inverse_masses));
+    if(!d)throw Error("missing dynamic paired case");
+    return {method:c.method,hz:c.hz,iterations:c.iterations,order:c.order,inverse_masses:c.inverse_masses,peak_angular_delta_rad:d.peakAngular-c.peakAngular,peak_edge_delta:d.peakEdge-c.peakEdge,peak_speed_delta_m_s:d.peakSpeed-c.peakSpeed,peak_kinetic_delta:d.peakKinetic-c.peakKinetic};
+  });
+  const dynamics={claim:"synthetic fixed-step position projection; no physical material, calibrated energy conservation, self-contact or native fit",duration_s:duration,acceleration_m_s2:load,rest_points:heldRest,points_before:heldInput,hinges,structural_edges:structural,cases:dynamicCases,paired:dynamicPairs,rest_max_speed_m_s:restDynamic.map(x=>x.peakSpeed),multiplier_carry_mutant_final_delta_m:carryDelta};
+  return {time_integrated_strip:dynamics,heldout_coupling:heldout,coupled_strip:strip,claim:"analytic four-free-point signed dihedral gradient; isolated differential and small-step tests only, not a coupled cloth solver or physical fit",cases,invalid_rejected:rejected,sign_mutation_detected:true};
 }
 function cloth(){
   const cases=[];
