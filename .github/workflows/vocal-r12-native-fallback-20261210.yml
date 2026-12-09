@@ -47,6 +47,9 @@ jobs:
           test "$(git hash-object cmd/rational-clock-demo/descriptor_contract_test.go)" = c22b372797e8a04b1e118a712b4baabaf0736ea8
           go test -count=1 -v ./...
           go vet ./...
+          digest() {
+            if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d\x27 \x27 -f1
+          }
           work=.native-fallback-qualification
           mkdir "$work"
           go build -o "$work/clock.exe" ./cmd/rational-clock-demo
@@ -55,9 +58,9 @@ jobs:
           for mode in post start; do
             wav="$work/sources/$mode.wav"
             src="$work/sources/$mode.json"
-            sha="$(sha256sum "$wav" | cut -d' ' -f1)"
+            sha="$(digest "$wav")"
             "./$work/clock.exe" -manifest "$src" -wav "$wav" -expected-source-id "mock_${mode}_source" -expected-version synthetic_v0 -expected-sha256 "$sha" > "$work/$mode.json"
-            observed="$(sha256sum "$work/$mode.json" | cut -d' ' -f1)"
+            observed="$(digest "$work/$mode.json")"
             if [ "$mode" = post ]; then
               expected=55ae6a9a2ffecd8361602823f2aca240cbb13ce2ef8d919f518e6c1ac60f6b58
             else
@@ -68,7 +71,7 @@ jobs:
           done
           wav="$work/sources/post.wav"
           src="$work/sources/post.json"
-          sha="$(sha256sum "$wav" | cut -d' ' -f1)"
+          sha="$(digest "$wav")"
           reject() {
             local label="$1"; shift
             local rc=0
