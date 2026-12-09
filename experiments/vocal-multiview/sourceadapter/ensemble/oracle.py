@@ -8,6 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import importlib.util
 
 # Never let -O erase this oracle's assertions; fail closed at import time.
 if not __debug__:
@@ -22,8 +23,44 @@ def optional_int(value):
 
 import wave
 
+# Reuse the exact already-qualified parser and canonical PCM checker.
+# Load by file location, not the current working directory or a same-named module.
+_helper_path = Path(__file__).resolve().parents[1] / "rationalrdte" / "oracle.py"
+_helper_spec = importlib.util.spec_from_file_location("r11a_admission_helpers", _helper_path)
+_helpers = importlib.util.module_from_spec(_helper_spec)
+_helper_spec.loader.exec_module(_helpers)
+parse_document = _helpers.parse_document
+verify_pcm = _helpers.verify_pcm
+require = _helpers.require
+exact_keys = _helpers.exact_keys
+
+RECEIPT_KEYS = {"schema", "classification", "scene_id", "sample_rate_hz",
+                "duration_samples", "scientific_status", "result", "sources", "sweeps"}
+SOURCE_KEYS = {"actor_id", "source_id", "source_version", "wav_sha256",
+               "source_start_sample", "source_duration_samples", "state_semantics", "state_cadence_samples"}
+ACTOR_KEYS = {"actor_id", "source_id", "status", "local_start_sample", "state_sample_index",
+              "state_effective_sample", "state_age_samples", "scientific_status"}
+
+def require_shapes(receipt):
+    # Closed exact versioned receipt schema from the original Go producer.
+    exact_keys(receipt, RECEIPT_KEYS, "ensemble")
+    require(type(receipt["sources"]) is list, "JSON_SHAPE:sources")
+    for source in receipt["sources"]:
+        exact_keys(source, SOURCE_KEYS, "source")
+    require(type(receipt["sweeps"]) is list, "JSON_SHAPE:sweeps")
+    for sweep in receipt["sweeps"]:
+        exact_keys(sweep, {"rate", "frames"}, "cell")
+        exact_keys(sweep["rate"], {"fps_num", "fps_den"}, "rate")
+        require(type(sweep["frames"]) is list, "JSON_SHAPE:frames")
+        for frame in sweep["frames"]:
+            exact_keys(frame, {"frame_index", "global_sample", "actors"}, "frame")
+            require(type(frame["actors"]) is list, "JSON_SHAPE:actors")
+            for actor in frame["actors"]:
+                exact_keys(actor, ACTOR_KEYS, "actor")
+
 
 def verify(receipt: dict, directory: Path) -> int:
+    require_shapes(receipt)
     assert isinstance(receipt, dict)
     assert all(exact_int(receipt[k]) for k in ('sample_rate_hz', 'duration_samples'))
     assert isinstance(receipt['sources'], list) and len(receipt['sources']) == 3
@@ -64,6 +101,7 @@ def verify(receipt: dict, directory: Path) -> int:
         digest=hashlib.sha256(blob).hexdigest()
         assert digest==s['wav_sha256']
         hashes.append(digest)
+        require(verify_pcm(blob, s['source_duration_samples']) == s['source_duration_samples'], 'PCM_SAMPLE_COUNT')
         with wave.open(str(p),'rb') as f:
             assert (f.getframerate(),f.getnframes(),f.getsampwidth(),f.getnchannels())==(48000,s['source_duration_samples'],2,1)
             assert any(f.readframes(f.getnframes()))
@@ -117,6 +155,7 @@ def verify(receipt: dict, directory: Path) -> int:
                         assert observed['state_age_samples']==age
                         assert 0<=age<240
             frame_count+=1
+    require(frame_count == 440, 'ENSEMBLE_FRAME_TOTAL')
     return frame_count
 
 def assert_rejects(label, modified, directory):
@@ -128,7 +167,7 @@ def assert_rejects(label, modified, directory):
 
 def main():
     if len(sys.argv)!=3:raise SystemExit('usage: oracle.py <ensemble.json> <wave-dir>')
-    receipt=json.loads(Path(sys.argv[1]).read_text())
+    receipt=parse_document(Path(sys.argv[1]).read_bytes())
     directory=Path(sys.argv[2])
     n=verify(receipt,directory)
     wrong=copy.deepcopy(receipt); wrong['sweeps'][1]['frames'][3]['global_sample']+=1
