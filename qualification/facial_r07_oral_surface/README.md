@@ -28,3 +28,22 @@ The separate Python independent numerical critic (without Blender) checks that d
 The CI output status is now deliberately `NATIVE_READBACK_VERIFIED_WITH_SAMPLED_GEOMETRY_HARD_RED` when actual sampled native lip surfaces intersect. A technically green receipt means reliable **detection** of a physical geometry defect, never acceptance of lip contact, suction or yawn realism.
 
 No donor face/skin, final voice/identity, model training, public publication beyond source-original experiment, private GHA spend, merge/release/deployment or Concept Authority promotion is authorized by this test.
+
+
+## First actual one-factor jaw intervention evidence (run 48342565002)
+
+The actual public free-tier [run #48342565002](https://github.com/SemperSupra/stable-character-pipeline/actions/runs/48342565002) at earlier head `2d7f0fc3a5d02d2b07900c2899897fd02c6b6676` completed all three jobs successfully, with the original geometry HARD_RED still explicitly classified as such. Independent Blender native dose receipts and separate numerical scorer readback (all five tested original doses), both actors:
+
+| Jaw X delta at source frame12 | Surface triangle-intersection pairs | Lumen projected bbox lip gap | Morrow projected bbox lip gap |
+|---:|---:|---:|---:|
+| 0.000 rad | **58** | −0.0158614 m | −0.0158613 m |
+| +0.025 rad | 0 | **−0.0032692 m** | **−0.0032693 m** |
+| +0.050 rad | 0 | +0.0092930 m | +0.0092928 m |
+| +0.075 rad | 0 | +0.0212399 m | +0.0212399 m |
+| +0.100 rad | 0 | +0.0331348 m | +0.0331349 m |
+
+The first point to remove **sampled triangle crossings** is +0.025 rad, but it does **not** make projected lip clearance nonnegative. The first point to achieve both in this source-only sampled pose is +0.050 rad. None is physiologically adopted: geometry between sampled frames, visual pout quality, lip/skin attachments, tongue/teeth, voice/TTS and retargeted human anatomy remain UNKNOWN. A source-frame actuator edit is not itself a safe continuous activity performance and may visibly impair the expression. No saved .blend or source keyframes were modified.
+
+The initial independent critic output used an ambiguously labeled `dominated_dose_indices` key, even though its Pareto algorithm returned **indices that dominate the current dose**. The successor exact head corrects that field to `dominated_by_dose_indices` and explicitly reports the first dose with both zero sampled triangle crossing and nonnegative projected clearance. The old immutable historical receipt is retained; new head requires independent GHA requalification before any fresh claim. No source event, dose grid, method, geometry or expected rights/clock was modified.
+
+**Next experiment:** Smooth the candidate intervention across adjacent frames in a disposable original public Blender copy and replay all 48 original source frames, then score independently with real H264 visual and surface geometry critics at multiple head morphologies and views. Do NOT auto-apply the smallest dose based only on one pose. A new accepted anatomical donor/skin rig must independently qualify the ultimate design.
