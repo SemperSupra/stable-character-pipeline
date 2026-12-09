@@ -8,6 +8,9 @@ import itertools
 import json
 from pathlib import Path
 import sys
+import subprocess
+import tempfile
+import hashlib
 
 modfile = Path(__file__).with_name('oracle.py')
 spec = importlib.util.spec_from_file_location('r11a_oracle', modfile)
@@ -27,14 +30,14 @@ def must_reject(name, source, receipt, wave):
 def main():
     if len(sys.argv) != 4:
         raise SystemExit('usage: oracle_contract_test.py <envelope.json> <receipt.json> <wav>')
-    source = json.loads(Path(sys.argv[1]).read_text())
-    receipt = json.loads(Path(sys.argv[2]).read_text())
+    source = oracle.parse_document(Path(sys.argv[1]).read_bytes())
+    receipt = oracle.parse_document(Path(sys.argv[2]).read_bytes())
     wave = Path(sys.argv[3]).read_bytes()
     valid_frames = run(source, receipt, wave)
-    assert valid_frames > 0
+    oracle.require(valid_frames > 0, 'VALID_FRAME_COUNT')
     reversed_receipt = copy.deepcopy(receipt)
     reversed_receipt['sweeps'].reverse()
-    assert run(source, reversed_receipt, wave) == valid_frames
+    oracle.require(run(source, reversed_receipt, wave) == valid_frames, 'VALID_PERMUTATION')
     # Pairwise rate replacement: structurally valid but omits one required rate.
     rate_rejections = 0
     for target, donor in itertools.product(range(10), repeat=2):
@@ -66,7 +69,32 @@ def main():
         bad_source, bad_receipt = copy.deepcopy(source), copy.deepcopy(receipt)
         mutation(bad_source, bad_receipt)
         must_reject(name, bad_source, bad_receipt, wave)
-    print(f'PASS_R11A_HARDENED_ORACLE valid_frames={valid_frames} valid_permutations=2 missing_rate_rejections={rate_rejections} numeric_type_rejections={len(mutations)} python_optimized=TESTED_SEPARATELY')
+    # Exercise both real command-line entrypoints in the caller's optimization mode.
+    # Rebind corrupted PCM hashes so rejection cannot be attributed to digest drift.
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        src, rec, wav = (base / name for name in ('source.json', 'receipt.json', 'source.wav'))
+        normal_source = json.dumps(source, allow_nan=False).encode('utf-8')
+        normal_receipt = json.dumps(receipt, allow_nan=False).encode('utf-8')
+        malformed = bytearray(wave); malformed[0:4] = b'RIFX'
+        rebound_source, rebound_receipt = copy.deepcopy(source), copy.deepcopy(receipt)
+        rebound_source['audio_sha256'] = rebound_receipt['source_sha256'] = hashlib.sha256(malformed).hexdigest()
+        duplicate_src = b'{"source_id":' + json.dumps(source['source_id']).encode('utf-8') + b',' + normal_source[1:]
+        duplicate_rec = b'{"source_id":' + json.dumps(receipt['source_id']).encode('utf-8') + b',' + normal_receipt[1:]
+        cases = (
+            (duplicate_src, normal_receipt, wave, 'JSON_DUPLICATE_KEY:'),
+            (normal_source, duplicate_rec, wave, 'JSON_DUPLICATE_KEY:'),
+            (json.dumps(rebound_source).encode('utf-8'), json.dumps(rebound_receipt).encode('utf-8'), malformed, 'PCM_CHUNK_ID'),
+        )
+        for rawsrc, rawrec, rawwav, label in cases:
+            src.write_bytes(rawsrc); rec.write_bytes(rawrec); wav.write_bytes(rawwav)
+            for entrypoint in (modfile, Path(__file__)):
+                cmd = [sys.executable] + ([] if __debug__ else ['-O']) + [str(entrypoint), str(src), str(rec), str(wav)]
+                completed = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+                oracle.require(completed.returncode != 0 and label in completed.stderr,
+                               'CLI_MUTANT_FALSE_PASS:' + entrypoint.name + ':' + label)
+    print('PASS_R12_STRICT_ENTRYPOINTS negative_cli=6 per_mode=1')
+    print(f'PASS_R11A_HARDENED_ORACLE valid_frames={valid_frames} valid_permutations=2 missing_rate_rejections={rate_rejections} numeric_type_rejections={len(mutations)} python_optimized=PARITY_TESTED')
 
 if __name__ == '__main__':
     main()
