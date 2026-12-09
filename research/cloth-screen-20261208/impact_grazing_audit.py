@@ -204,4 +204,107 @@ def main():
                               physical_contact_accepted=False),sort_keys=True,allow_nan=False))
         print('GRAZING_AUDIT_END')
 
-if __name__=='__main__':main()
+
+def certified_reset_orbit(q0,v0,w,m,e,hz):
+    """Narrow candidate for the original autonomous linear oscillator only.
+    After an actual zero-restitution impact, the rest orbit has nonnegative
+    q=2*EQ*sin(phase/2)^2 for all phase; midpoint advances by Cayley phase.
+    No epsilon-based event filtering. Nonzero restitution is not certified.
+    The original first-crossing finder is deliberately retained.
+    """
+    if e!=0:
+        return target.simulate(q0,v0,w,m,e,hz,'event_midpoint')
+    q,v=q0,v0
+    dt=1/hz
+    samples=[];events=[];phase=None;loss=0.;balance=0.;minimum=q;root_res=0.
+    E0=target.energy(q,v,w,m)
+    for n in range(round(target.T*hz)):
+        rem=dt
+        if phase is None:
+            t=target.midpoint_hit(q,v,w,rem)
+            if t is None:
+                q,v=target.midpoint(q,v,w,rem)
+                rem=0.
+            else:
+                t=min(t,rem)
+                contact,pre=target.midpoint(q,v,w,t)
+                root_res=max(root_res,abs(contact))
+                if not(abs(contact)<1e-10 and pre<0):raise RuntimeError('invalid first crossing')
+                events.append(dict(t=n*dt+t,pre=pre,post=0.,impulse=-m*pre))
+                loss=.5*m*pre*pre
+                phase=0.;rem-=t;q=v=0.
+        if phase is not None:
+            phase=math.remainder(phase+2*math.atan(w*rem/2),2*math.pi)
+            q=2*target.EQ*math.sin(phase/2)**2
+            v=target.EQ*w*math.sin(phase)
+        minimum=min(minimum,q)
+        if not(q>=-1e-10 and math.isfinite(q) and math.isfinite(v)):raise RuntimeError('infeasible state')
+        balance=max(balance,abs(target.energy(q,v,w,m)+loss-E0))
+        if (n+1)%(hz//30)==0:samples.append((q,v))
+    return dict(samples=samples,events=events,balance=balance,root_residual=root_res,min_position=minimum,impact_loss=loss)
+
+def orbit_controls():
+    # Independently advance exact rational Cayley factors in Decimal without
+    # angle accumulation; compare phase representation for a split first step.
+    rows=[]
+    for w in (8.,24.,36.):
+        for hz in (90,240,720,1440):
+            with localcontext() as ctx:
+                ctx.prec=65
+                c,s=D(1),D(0);phase=0.;maxq=maxv=0.
+                for n in range(1,541):
+                    h=(D(1)/D(hz))*(D(3)/D(7) if n==1 else D(1))
+                    z=D.from_float(w)*h/2
+                    ca,sa=(1-z*z)/(1+z*z),2*z/(1+z*z)
+                    c,s=c*ca-s*sa,s*ca+c*sa
+                    phase=math.remainder(phase+2*math.atan(w*float(h)/2),2*math.pi)
+                    q=2*target.EQ*math.sin(phase/2)**2
+                    v=target.EQ*w*math.sin(phase)
+                    maxq=max(maxq,abs(q-float(EQ*(1-c))))
+                    maxv=max(maxv,abs(v-float(EQ*D.from_float(w)*s)))
+                    assert q>=0
+                assert maxq<1e-12 and maxv<1e-11
+                rows.append(dict(w=w,hz=hz,max_q_error=maxq,max_v_error=maxv))
+    return rows
+
+def orbit_doe():
+    controls=orbit_controls()
+    rows=[]
+    for w,clocks in ((8.,target.CLOCKS),(24.,target.CLOCKS),(12.,(90,360,720)),(36.,(90,360,720))):
+        for mass in (.5,2.):
+            for e in (0.,.35,1.):
+                for name in ('impact','grazing','free'):
+                    q,v=target.fixture(w,name)
+                    ref=target.simulate(q,v,w,mass,e,960,'reference')
+                    for hz in clocks:
+                        old=target.simulate(q,v,w,mass,e,hz,'event_midpoint')
+                        new=certified_reset_orbit(q,v,w,mass,e,hz)
+                        if e!=0 or name=='free':
+                            assert new==old,('unqualified state changed',w,e,name,hz)
+                        else:
+                            assert new['events']==old['events'][:1]
+                            assert len(new['events'])==len(ref['events'])==1
+                            assert new['min_position']>=0
+                        assert new['balance']<1e-8
+                        rows.append(dict(w=w,mass=mass,e=e,fixture=name,hz=hz,old_count=len(old['events']),
+                            candidate_count=len(new['events']),reference_count=len(ref['events']),
+                            candidate_balance=new['balance'],old_error=target.error(old,ref),candidate_error=target.error(new,ref),
+                            candidate_first_event=new['events'][0] if new['events'] else None))
+    # A true nonzero restitution orbit is outside the certificate even if
+    # its velocity is tiny. No magnitude cutoff enters certificate selection.
+    q,v=target.fixture(24.,'impact')
+    tiny=1e-8
+    assert certified_reset_orbit(q,v,24.,.5,tiny,240)==target.simulate(q,v,24.,.5,tiny,240,'event_midpoint')
+    assert len(rows)==288
+    fixed=[r for r in rows if r['old_count']!=r['reference_count'] and r['candidate_count']==r['reference_count']]
+    assert len(fixed)>=4
+    print('ORBIT_CERTIFICATE_BEGIN')
+    print(json.dumps(dict(scope='post-zero-restitution autonomous linear midpoint rest-orbit certificate only; no generic first-crossing or physical acceptance',
+        cases=len(rows),fixed_count=len(fixed),candidate_mismatches=sum(r['candidate_count']!=r['reference_count'] for r in rows),
+        phase_controls=controls,rows=rows,physical_contact_accepted=False),sort_keys=True,allow_nan=False))
+    print('ORBIT_CERTIFICATE_END')
+
+if __name__=='__main__':
+    main()
+    orbit_doe()
+
