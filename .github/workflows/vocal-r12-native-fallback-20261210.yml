@@ -1,0 +1,91 @@
+name: Vocal R12 native fallback stable-file qualification
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/vocal-r12-native-fallback-20261210.yml'
+      - 'experiments/vocal-multiview/sourceadapter/cmd/rational-clock-demo/**'
+permissions:
+  contents: read
+jobs:
+  native:
+    name: Stable files on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            goos: windows
+          - os: macos-15
+            goos: darwin
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.11'
+          cache: false
+      - name: Native stable-file unit tests and original source-clock CLI
+        shell: bash
+        working-directory: experiments/vocal-multiview/sourceadapter
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+          CGO_ENABLED: '0'
+          EXPECTED_GOOS: ${{ matrix.goos }}
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          go version
+          test "$(go env GOOS)" = "$EXPECTED_GOOS"
+          echo "NATIVE_TARGET $(go env GOOS)/$(go env GOARCH)"
+          test "$(git hash-object adapter.go)" = 0225f6e7e9a5327da0332a25fa3f346a7fb84b6b
+          test "$(git hash-object rationalrdte/sweep.go)" = 5adbda7a2cfe6be8a623cdbbd511e4570ef803de
+          test "$(git hash-object cmd/rational-clock-demo/main.go)" = bb9159b1c1daa2eb2163dab85b8979d7eddebc7b
+          test "$(git hash-object cmd/rational-clock-demo/open_other.go)" = 98cae133fbce4f5220b570c71c83323e25ed9f3e
+          test "$(git hash-object cmd/rational-clock-demo/acquisition_test.go)" = e3d19ec070f42c6b7adfb128626dd5e1cdea7aec
+          test "$(git hash-object cmd/rational-clock-demo/descriptor_contract_test.go)" = c22b372797e8a04b1e118a712b4baabaf0736ea8
+          go test -count=1 -v ./...
+          go vet ./...
+          digest() {
+            if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{print $1}'
+          }
+          work=.native-fallback-qualification
+          mkdir "$work"
+          go build -o "$work/clock.exe" ./cmd/rational-clock-demo
+          go build -o "$work/mock.exe" ./cmd/mock-fixtures
+          "./$work/mock.exe" -out "$work/sources"
+          for mode in post start; do
+            wav="$work/sources/$mode.wav"
+            src="$work/sources/$mode.json"
+            sha="$(digest "$wav")"
+            "./$work/clock.exe" -manifest "$src" -wav "$wav" -expected-source-id "mock_${mode}_source" -expected-version synthetic_v0 -expected-sha256 "$sha" > "$work/$mode.json"
+            observed="$(digest "$work/$mode.json")"
+            if [ "$mode" = post ]; then
+              expected=55ae6a9a2ffecd8361602823f2aca240cbb13ce2ef8d919f518e6c1ac60f6b58
+            else
+              expected=0461713c632d945ef620565f823e4cb91f47c7295b5bdb3c651f9fb8ca233a05
+            fi
+            echo "NATIVE_RECEIPT $mode $observed"
+            test "$observed" = "$expected"
+          done
+          wav="$work/sources/post.wav"
+          src="$work/sources/post.json"
+          sha="$(digest "$wav")"
+          reject() {
+            local label="$1"; shift
+            local rc=0
+            "./$work/clock.exe" "$@" > "$work/rejected.stdout" 2> "$work/rejected.stderr" || rc=$?
+            test "$rc" = 4
+            test ! -s "$work/rejected.stdout"
+            grep -q 'CLOCK_DOE_REJECTED:' "$work/rejected.stderr"
+            echo "NATIVE_REJECTION $label exit=4 stdout=empty"
+          }
+          reject wrong_identity -manifest "$src" -wav "$wav" -expected-source-id other_source -expected-version synthetic_v0 -expected-sha256 "$sha"
+          reject missing_wav -manifest "$src" -wav "$work/missing.wav" -expected-source-id mock_post_source -expected-version synthetic_v0 -expected-sha256 "$sha"
+          reject directory_wav -manifest "$src" -wav "$work/sources" -expected-source-id mock_post_source -expected-version synthetic_v0 -expected-sha256 "$sha"
+          echo 'PASS_NATIVE_STABLE_FILE_CONTRACT scope=stable_local_paths_only'
