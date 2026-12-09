@@ -1,0 +1,31 @@
+name: Vocal R12 independent boundary metamorphism
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/sourceadapter/cmd/rational-clock-demo/metamorphic_test.go'
+      - '.github/workflows/vocal-r12-metamorphic.yml'
+permissions:
+  contents: read
+jobs:
+  boundary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Pinned public synthetic source-only metamorphism
+        working-directory: experiments/vocal-multiview/sourceadapter
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          test "$(git hash-object adapter.go)" = 0225f6e7e9a5327da0332a25fa3f346a7fb84b6b
+          test "$(git hash-object cmd/rational-clock-demo/main.go)" = 6a5fc276613e5d0bf2a18739be26bcffcea72022
+          test "$(git hash-object rationalrdte/sweep.go)" = 5adbda7a2cfe6be8a623cdbbd511e4570ef803de
+          go test -v -count=1 -run '^TestIndependent(Boundary|RawKey)Metamorphism$' ./cmd/rational-clock-demo
+          go vet ./cmd/rational-clock-demo
