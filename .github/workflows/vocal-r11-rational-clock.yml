@@ -45,7 +45,10 @@ jobs:
             "$RUNNER_TEMP/rational-clock-demo" -manifest "$manifest" -wav "$wav" \
               -expected-source-id "mock_${mode}_source" -expected-version synthetic_v0 \
               -expected-sha256 "$sha" > "$RUNNER_TEMP/$mode.rational.json"
-            python3 rationalrdte/oracle.py "$manifest" "$RUNNER_TEMP/$mode.rational.json" "$wav"
+            python3 rationalrdte/oracle.py "$manifest" "$RUNNER_TEMP/$mode.rational.json" "$wav" | tee "$RUNNER_TEMP/oracle-normal.txt"
+            python3 -O rationalrdte/oracle.py "$manifest" "$RUNNER_TEMP/$mode.rational.json" "$wav" | tee "$RUNNER_TEMP/oracle-optimized.txt"
+            cmp "$RUNNER_TEMP/oracle-normal.txt" "$RUNNER_TEMP/oracle-optimized.txt"
+            echo PASS_OPTIMIZED_ORACLE_MATCH
           done
           sha="$(sha256sum "$RUNNER_TEMP/r11-mock/post.wav" | cut -d' ' -f1)"
           if "$RUNNER_TEMP/rational-clock-demo" -manifest "$RUNNER_TEMP/r11-mock/post.json" \
