@@ -84,3 +84,39 @@ func TestEvidenceAbstentionIsExplicit(t *testing.T){
    if strings.Contains(string(b),forbidden){t.Fatal("unearned scientific acceptance")}
  }
 }
+
+
+func TestEvidenceHalfOpenBindingToEvent(t *testing.T){
+ base,_:=fixture(t,"source_original_conflicted.json")
+ checks:=map[string]func(*Packet){
+  "image_at_end_exclusive":func(p *Packet){p.Evidence[1].Sample=35000},
+  "image_far_but_global_time_valid":func(p *Packet){p.Evidence[1].Sample=95000},
+  "image_at_global_end":func(p *Packet){p.Evidence[1].Sample=96000},
+  "image_before_event":func(p *Packet){p.Evidence[1].Sample=12999},
+  "video_start_plus_one":func(p *Packet){p.Evidence[2].Sample=13001},
+  "video_start_global_end":func(p *Packet){p.Evidence[2].Sample=96000},
+  "audio_start_mismatch":func(p *Packet){p.Evidence[4].Sample=50001},
+  "audio_inside_mismatch":func(p *Packet){p.Evidence[6].Sample=66000},
+  "media_descriptor_without_event":func(p *Packet){p.Evidence[3].Role="descriptor"},
+ }
+ for name,mutate:=range checks{
+  t.Run(name,func(t *testing.T){
+   p:=base
+   p.Events=append([]Event(nil),base.Events...)
+   p.Evidence=append([]Evidence(nil),base.Evidence...)
+   p.Constraints=append([]Constraint(nil),base.Constraints...)
+   mutate(&p)
+   if err:=validate(p);err==nil{t.Fatal("out-of-event evidence was admitted")}
+  })
+ }
+}
+func TestEvidenceBoundaryEndIsExclusive(t *testing.T){
+ p,_:=fixture(t,"source_original_conflicted.json")
+ event:=p.Events[2] // pout [13000,35000)
+ atStart:=Evidence{ID:"img_at_start",EventID:"pout",Modality:"image",Origin:"source_annotated",Role:"instant",Sample:event.Start}
+ validEnd:=Evidence{ID:"video_end",EventID:"pout",Modality:"video",Origin:"source_annotated",Role:"interval_end",Sample:event.End}
+ p.Evidence=append(p.Evidence,atStart,validEnd)
+ if err:=validate(p);err!=nil{t.Fatalf("exclusive boundary misinterpreted: %v",err)}
+ p.Evidence[len(p.Evidence)-1].Sample=event.End-1
+ if err:=validate(p);err==nil{t.Fatal("interval_end not aligned with exclusive event boundary")}
+}
