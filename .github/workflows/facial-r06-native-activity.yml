@@ -27,6 +27,11 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.11"
+      - name: Preflight source syntax before package acquisition
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile qualification/facial_r06_new_activity/build_native.py qualification/facial_r06_new_activity/readback_native.py qualification/facial_r06_new_activity/observe_independent.py
       - name: Exact source Python/Blender wheel and free software renderer
         shell: bash
         run: |
