@@ -157,6 +157,12 @@ jobs:
           root="$RUNNER_TEMP/facial-r03"
           xvfb-run -a python3 -u qualification/facial_performance_r03_native/screen_continuous_gate.py -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/envelope_anchor_interleaved.json" --factorial --interleaved
           sha256sum "$root/envelope_anchor_interleaved.json" "$root/interleaved_vertex_witness.json"
+      - name: Evaluate frozen native rest mesh and prop timing holdout
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/facial-r03"
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/native_holdout.py -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/native_holdout.json"
       - name: Save source-original short-lived native evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -275,6 +281,18 @@ jobs:
           path: native-r03-artifact/independent_interleaved_readback.json
           if-no-files-found: error
           retention-days: 2
+      - name: Independently replay native holdout geometry and paired objectives
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 qualification/facial_performance_r03_native/verify_native_holdout.py --artifact native-r03-artifact --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json > native-r03-artifact/native_holdout_observer.json
+          cat native-r03-artifact/native_holdout_observer.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r03-native-holdout-observer
+          path: native-r03-artifact/native_holdout_observer.json
+          retention-days: 2
+          if-no-files-found: error
       - name: Preflight independent FFprobe/FFmpeg on fresh critic runner
         shell: bash
         run: |
