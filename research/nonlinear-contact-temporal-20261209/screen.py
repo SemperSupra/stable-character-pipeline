@@ -274,4 +274,81 @@ def main():
     print("SELECTOR_BEGIN")
     print(json.dumps(selector_experiment(lane),sort_keys=True,allow_nan=False))
     print("SELECTOR_END")
-if __name__=="__main__":main()
+# Fixed held-out target schedules: no future state or reference enters selection.
+def held_target(m,lane,frame):
+    z,s=({"ramp":([.15,.095,.095,-.08,-.08,.04],[0.,.006,.006,.02,.02,-.01]),
+          "reversal":([.12,-.06,.02,-.12,.06,-.02],[0.,.018,.005,-.023,.014,0.])}[lane])
+    out=[]
+    for x,y,_ in m["rest"]:out.extend((x+s[frame]*y/((m["n"]-1)*.09),y,z[frame]))
+    return out
+
+def causal_choice(m,cold,t,history,targets,budget):
+    # No evaluator calls if prior target directions do not align.
+    if len(history)<2 or len(targets)<2:return cold,0,"insufficient_history",None
+    d=[x-y for x,y in zip(t,targets[-1])]
+    p=[x-y for x,y in zip(targets[-1],targets[-2])]
+    nd,np=norm(d),norm(p)
+    if min(nd,np)<1e-12:return cold,0,"stationary_or_restart",None
+    cos=math.fsum(x*y for x,y in zip(d,p))/(nd*np)
+    ratio=nd/np
+    if cos<.8 or not .5<=ratio<=2.:return cold,0,"direction_or_scale",None
+    if budget<8:return cold,0,"budget",None
+    pred=project(m,[a+ratio*(a-b) for a,b in zip(history[-1],history[-2])])
+    _,gc=evaluate(m,cold,t);_,gp=evaluate(m,pred,t)
+    rc=residual(m,cold,gc,True);rp=residual(m,pred,gp,True)
+    audit=dict(cosine=cos,ratio=ratio,cold_kkt=rc,predicted_kkt=rp)
+    if rp<rc:return pred,2,"gradient_admitted",audit
+    return cold,2,"gradient_rejected",audit
+
+def held_experiment(lane):
+    names=("cold","energy_selector","causal")
+    records=[]
+    for n in (4,5):
+        for k in (3.,6.):
+            m=make(n,k,.4);prev_ref=None;ts=[]
+            histories={(b,name):[] for b in (24,64,128) for name in names}
+            for frame in range(6):
+                t=held_target(m,lane,frame);cold=project(m,t)
+                ref,rs=reference(m,t,prev_ref);prev_ref=ref
+                require(rs["reference_agreement"],"held reference disagreement")
+                for b in (24,64,128):
+                    methods={}
+                    for name in names:
+                        h=histories[(b,name)];probes=0;reason="baseline";audit=None
+                        starts=[cold]
+                        if name=="energy_selector":
+                            if h:starts.append(h[-1])
+                            if len(h)>=2:starts.append([2*a-z for a,z in zip(h[-1],h[-2])])
+                        if name=="causal":
+                            start,probes,reason,audit=causal_choice(m,cold,t,h,ts,b)
+                            starts=[start]
+                        result,row=budget_solve(m,starts,t,b-probes,name=="energy_selector")
+                        h.append(result)
+                        row["total_calls"]+=probes
+                        row["gradient_calls"]+=probes
+                        row.update(probe_calls=probes,reason=reason,probe_audit=audit,energy_gap=row["energy"]-rs["energy"])
+                        require(row["total_calls"]<=b and row["energy_gap"]>=-1e-8,"held budget/reference")
+                        require(row["total_calls"]==row["gradient_calls"]+row["energy_only_calls"],"held count")
+                        methods[name]=row
+                    records.append(dict(n=n,k=k,frame=frame,budget=b,methods=methods))
+                ts.append(t)
+    require(len(records)==72,"held coverage")
+    m=make(4,3.,.4);t=held_target(m,lane,0);cold=project(m,t)
+    _,cost,why,_=causal_choice(m,cold,t,[],[],24)
+    require(cost==0 and why=="insufficient_history","causal no history")
+    _,cost,why,_=causal_choice(m,cold,t,[cold,cold],[t,t],24)
+    require(cost==0 and why=="stationary_or_restart","causal stationary")
+    summary={}
+    for b in (24,64,128):
+        r=[x["methods"] for x in records if x["budget"]==b and x["frame"]>0]
+        summary[str(b)]={name:dict(median_gap=statistics.median(x[name]["energy_gap"] for x in r),
+           wins_vs_cold=sum(x[name]["energy_gap"]<x["cold"]["energy_gap"]-1e-12 for x in r),
+           calls=sum(x[name]["total_calls"] for x in r),probes=sum(x[name]["probe_calls"] for x in r)) for name in names}
+    print("CAUSAL_HELD_BEGIN")
+    print(json.dumps(dict(lane=lane,scope="held-out prescribed quasi-static targets; causal feature and counted gradient probes, not physical integration",records=records,summary=summary,controls=2),allow_nan=False,sort_keys=True))
+    print("CAUSAL_HELD_END")
+
+if __name__=="__main__":
+    main()
+    held_experiment(sys.argv[1])
+
