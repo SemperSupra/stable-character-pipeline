@@ -208,7 +208,95 @@ def coupled_screen():
     print(json.dumps(dict(scope="mass-normalized linear two-DOF elastic reference, not nonlinear cloth",rows=rows,rk4_refinement_max=referr,modal_max=modalerr,decoupled_mutant_position_delta=mutant),allow_nan=False,sort_keys=True))
     print("COUPLED_CLOCK_END")
 
+# Original two-node cubic hardening springs in physical coordinates.
+def spring_force(q,k,beta):
+    x,y=q; d=y-x
+    a=k[0]*x+beta[0]*x**3
+    b=k[1]*d+beta[1]*d**3
+    return (a-b,b)
+
+def spring_energy(q,v,m,k,beta):
+    x,y=q; d=y-x
+    return .5*sum(mj*vj*vj for mj,vj in zip(m,v))+.5*(k[0]*x*x+k[1]*d*d)+.25*(beta[0]*x**4+beta[1]*d**4)
+
+def nonlinear_reference(q,v,m,k,beta,g,hz):
+    dt=1/hz; z=(*q,*v); out=[]
+    def f(z):
+        force=spring_force(z[:2],k,beta)
+        return (*z[2:],*(-force[j]/m[j]-g*z[j+2] for j in range(2)))
+    for n in range(round(T*hz)):
+        a=f(z); b=f(tuple(x+dt*y/2 for x,y in zip(z,a)))
+        c=f(tuple(x+dt*y/2 for x,y in zip(z,b))); d=f(tuple(x+dt*y for x,y in zip(z,c)))
+        z=tuple(x+dt*(a+2*b+2*c+d)/6 for x,a,b,c,d in zip(z,a,b,c,d))
+        if (n+1)%(hz//30)==0:out.append(z)
+    return out
+
+def nonlinear_trace(q,v,m,k,beta,g,hz,method):
+    require(method in ("midpoint","discrete_gradient") and hz in CLOCKS,"nonlinear configuration")
+    require(all(x>0 for x in (*m,*k)) and all(x>=0 for x in (*beta,g)),"nonlinear parameters")
+    dt=1/hz; E0=spring_energy(q,v,m,k,beta); diss=0.; out=[]; max_balance=0.; max_residual=0.; max_iterations=0
+    def secant(a,b,k,beta):
+        if method=="midpoint":
+            c=(a+b)/2
+            return k*c+beta*c**3, .5*k+1.5*beta*c*c
+        return k*(a+b)/2+beta*(a**3+a*a*b+a*b*b+b**3)/4, .5*k+beta*(a*a+2*a*b+3*b*b)/4
+    for n in range(round(T*hz)):
+        u=tuple(q[j]+dt*v[j] for j in range(2))
+        def evaluate(u):
+            f0,j0=secant(q[0],u[0],k[0],beta[0])
+            f1,j1=secant(q[1]-q[0],u[1]-u[0],k[1],beta[1])
+            f=(f0-f1,f1); h=dt*dt/2; d=1+g*dt/2
+            r=tuple(m[j]*(d*(u[j]-q[j])-dt*v[j])+h*f[j] for j in range(2))
+            return r,(m[0]*d+h*(j0+j1),-h*j1,m[1]*d+h*j1)
+        for it in range(20):
+            r,J=evaluate(u)
+            if max(map(abs,r))<2e-15:break
+            dx=linear_solve(*J,r)
+            u=tuple(x-y for x,y in zip(u,dx))
+        else:raise RuntimeError("nonlinear Newton residual")
+        max_iterations=max(max_iterations,it)
+        max_residual=max(max_residual,max(map(abs,r)))
+        vm=tuple((u[j]-q[j])/dt for j in range(2))
+        v=tuple(2*vm[j]-v[j] for j in range(2));q=u
+        diss+=g*dt*sum(mj*vj*vj for mj,vj in zip(m,vm))
+        max_balance=max(max_balance,abs(spring_energy(q,v,m,k,beta)+diss-E0))
+        require(all(math.isfinite(x) for x in (*q,*v)),"nonlinear finite")
+        if (n+1)%(hz//30)==0:out.append((*q,*v))
+    return dict(samples=out,energy_ratio=spring_energy(q,v,m,k,beta)/E0 if E0 else 1.,dissipated_energy=diss,
+                max_energy_balance_residual=max_balance,max_equation_residual=max_residual,max_newton_updates=max_iterations)
+
+def nonlinear_screen():
+    rows=[]; refinement=[0.,0.]; largest_midpoint_balance=0.
+    q=(.035,-.018);v=(.19,-.07);k=(1000.,700.)
+    for m2 in (.5,2.):
+        for hardening in (2e5,2e6):
+            for g in (0.,.6):
+                m=(1.,m2);beta=(hardening,hardening/2)
+                coarse=nonlinear_reference(q,v,m,k,beta,g,15360)
+                truth=nonlinear_reference(q,v,m,k,beta,g,30720)
+                refinement=[max(x,y) for x,y in zip(refinement,err2(coarse,truth))]
+                for hz in CLOCKS:
+                    methods={}
+                    for method in ("midpoint","discrete_gradient"):
+                        r=nonlinear_trace(q,v,m,k,beta,g,hz,method)
+                        r["error"]=err2(r["samples"],truth)
+                        if method=="discrete_gradient":
+                            require(r["max_energy_balance_residual"]<1e-8,"discrete gradient energy identity")
+                        else:largest_midpoint_balance=max(largest_midpoint_balance,r["max_energy_balance_residual"])
+                        methods[method]=r
+                    rows.append(dict(m2=m2,hardening=hardening,gamma=g,hz=hz,reference=truth,methods=methods))
+    args=(q,v,(1.,2.),k,(0.,0.),.6,240)
+    linear=err2(nonlinear_trace(*args,"midpoint")["samples"],nonlinear_trace(*args,"discrete_gradient")["samples"])
+    rest=nonlinear_trace((0.,0.),(0.,0.),(1.,2.),k,(2e6,1e6),0.,60,"discrete_gradient")
+    require(max(linear)<1e-12 and all(all(x==0 for x in p) for p in rest["samples"]),"linear/rest controls")
+    require(largest_midpoint_balance>1e-4,"nonlinear midpoint substitution not detected")
+    require(len(rows)==48 and max(refinement)<1e-5,"nonlinear reference coverage")
+    print("NONLINEAR_CLOCK_BEGIN")
+    print(json.dumps(dict(scope="nonlinear two-node cubic spring, no geometric cloth or contact",initial_position=q,initial_velocity=v,stiffness=k,rows=rows,rk4_refinement_max=refinement,linear_limit_error=linear,rest_exact=True,midpoint_substitution_energy_residual=largest_midpoint_balance),allow_nan=False,sort_keys=True))
+    print("NONLINEAR_CLOCK_END")
+
 if __name__=="__main__":
     main()
     coupled_screen()
+    nonlinear_screen()
 
