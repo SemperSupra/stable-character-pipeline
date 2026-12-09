@@ -1,4 +1,4 @@
-name: Native FreeSewing Aaron screening
+name: Native FreeSewing semantic panel mesh
 on:
   pull_request:
     paths:
@@ -19,20 +19,23 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD
-          sha256sum research/freesewing-aaron-native-20261209/probe.mjs research/freesewing-aaron-native-20261209/package.json
+          sha256sum research/freesewing-aaron-native-20261209/semantic.mjs research/freesewing-aaron-native-20261209/package.json
           docker pull node@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
           image="$(docker image inspect node@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb --format '{{.Id}}')"
           echo "IMAGE_ID=$image" >> "$GITHUB_ENV"
           docker image inspect "$image" --format '{{json .RepoDigests}}'
           mkdir -p "$RUNNER_TEMP/aaron"
-          cp research/freesewing-aaron-native-20261209/package.json "$RUNNER_TEMP/aaron/"
+          cp research/freesewing-aaron-native-20261209/package.json research/freesewing-aaron-native-20261209/package-lock.json "$RUNNER_TEMP/aaron/"
+          echo 'aeede91b5c7339c61e642b4e10b8802ef4536a7e4fa7b85420e9881b6e4a847e  '"$RUNNER_TEMP/aaron/package-lock.json" | sha256sum -c -
           docker run --rm --cap-drop=ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/npm-cache \
-            -v "$RUNNER_TEMP/aaron:/work" -w /work "$image" npm install --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
-          sha256sum "$RUNNER_TEMP/aaron/package-lock.json"
-          cp research/freesewing-aaron-native-20261209/probe.mjs "$RUNNER_TEMP/aaron/"
+            -v "$RUNNER_TEMP/aaron:/work" -w /work "$image" npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          echo LOCK_JSON_BEGIN
+          cat "$RUNNER_TEMP/aaron/package-lock.json"
+          echo LOCK_JSON_END
+          cp research/freesewing-aaron-native-20261209/semantic.mjs "$RUNNER_TEMP/aaron/"
       - name: Execute native pattern donor offline
         run: |
           set -euo pipefail
           docker run --rm --network=none --read-only --cap-drop=ALL --security-opt no-new-privileges \
             --pids-limit 128 --memory 2g --cpus 2 --user 65534:65534 --tmpfs /tmp:rw,noexec,nosuid,size=128m \
-            -e HOME=/tmp -v "$RUNNER_TEMP/aaron:/work:ro" -w /work "$IMAGE_ID" node probe.mjs
+            -e HOME=/tmp -v "$RUNNER_TEMP/aaron:/work:ro" -w /work "$IMAGE_ID" node semantic.mjs
