@@ -1,0 +1,43 @@
+name: Original synthetic cloth contact screen
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'research/cloth-screen-20261208/**'
+      - '.github/workflows/cloth-screen-20261208.yml'
+permissions:
+  contents: read
+jobs:
+  screen:
+    name: screen-${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [cloth, geometry]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Exact source and runtime
+        run: |
+          git rev-parse HEAD
+          node --version
+          uname -srm
+          sha256sum research/cloth-screen-20261208/screen.js
+      - name: Execute original synthetic oracle and negative control
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          mkdir -p receipts
+          node research/cloth-screen-20261208/screen.js "$LANE" > "receipts/$LANE.json"
+          python3 -m json.tool "receipts/$LANE.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cloth-screen-${{ matrix.lane }}
+          path: receipts/${{ matrix.lane }}.json
+          if-no-files-found: error
+          retention-days: 3
