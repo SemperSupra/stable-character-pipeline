@@ -29,3 +29,10 @@ jobs:
           python3 --version
           sha256sum research/learned-pcg-hybrid-20261209/screen.py research/learned-triangle-membrane-20261209/screen.py
           python3 research/learned-pcg-hybrid-20261209/screen.py "$SEED"
+      - name: Nonlinear tension-only plane contact DOE and KKT certificate
+        env:
+          SEED: ${{ matrix.seed }}
+        run: |
+          set -euo pipefail
+          sha256sum research/learned-pcg-hybrid-20261209/nonlinear_contact.py
+          python3 research/learned-pcg-hybrid-20261209/nonlinear_contact.py "$SEED"
