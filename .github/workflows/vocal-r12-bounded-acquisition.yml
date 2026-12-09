@@ -9,7 +9,7 @@ permissions:
 jobs:
   acquisition:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -29,6 +29,11 @@ jobs:
           test "$(git hash-object process_probe.py)" = 4598aabfb77bddb2cd35f437ed88850073824f2b
           go test -v ./...
           go vet ./...
+          # Compile fallback implementations on standard Linux CPU only; not native runtime tests.
+          for target in darwin/arm64 windows/amd64; do
+            GOOS="${target%/*}" GOARCH="${target#*/}" CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/descriptor-${target%/*}.test" ./cmd/rational-clock-demo
+            echo "CROSS_COMPILE_ONLY $target"
+          done
           go build -o "$RUNNER_TEMP/rational-clock" ./cmd/rational-clock-demo
           python3 process_probe.py "$RUNNER_TEMP/rational-clock" | tee "$RUNNER_TEMP/acquisition.jsonl"
           python3 - "$RUNNER_TEMP/acquisition.jsonl" "$RUNNER_TEMP/rational-clock" <<'PY'
