@@ -6,6 +6,30 @@ from pathlib import Path
 assert len(sys.argv)==5
 base=Path(sys.argv[1]); original=Path(sys.argv[2])
 other=Path(sys.argv[3]); counter=Path(sys.argv[4])
+def validate_evidence_clock(p):
+ events={e["id"]:e for e in p["events"]}
+ for evidence in p["evidence"]:
+  role=evidence["role"]; sample=evidence["sample"]; event=events[evidence["event_id"]]
+  start,end=event["start_sample"],event["end_sample"]
+  if type(sample) is not int or sample<0 or sample>p["duration_samples"]:
+   raise ValueError("global evidence clock")
+  allowed={"instant":sample in range(start,end),"interval_start":sample==start,"interval_end":sample==end,
+           "descriptor":evidence["modality"]=="text" and evidence["origin"]=="intent" and sample==0}
+  if not allowed.get(role,False):
+   raise ValueError("event evidence clock")
+
+def clock_controls(p):
+ import copy
+ tests=[(1,"instant",13000,True),(1,"instant",35000,False),(1,"instant",96000,False),
+        (2,"interval_start",13000,True),(2,"interval_start",95000,False),
+        (2,"interval_end",35000,True),(2,"interval_end",34999,False),(2,"descriptor",0,False)]
+ for index,role,sample,want in tests:
+  x=copy.deepcopy(p); x["evidence"][index].update(role=role,sample=sample)
+  try: validate_evidence_clock(x); actual=True
+  except ValueError: actual=False
+  if actual!=want: raise RuntimeError("independent clock control")
+ return len(tests)
+
 def inspect(source,result):
  p=json.loads(source.read_text())
  r=json.loads(result.read_text())
@@ -15,6 +39,8 @@ def inspect(source,result):
  assert r["input_sha256"]==hashlib.sha256(source.read_bytes()).hexdigest()
  assert r["source_sha256"]==p["source_sha256"]
  assert p["audio_hz"]==48000 and p["duration_samples"]==96000
+ validate_evidence_clock(p)
+ clock_count=clock_controls(p)
  events={x["id"]:x for x in p["events"]}
  overlap_pairs=sum(
   max(a["start_sample"],b["start_sample"]) < min(a["end_sample"],b["end_sample"])
@@ -41,7 +67,7 @@ def inspect(source,result):
   assert fix["proposed_end_sample"]>original_b["end_sample"]
   assert fix["proposed_end_sample"]<=p["duration_samples"]
  assert len(r["unsupported_claims"])>=3
- return len(hard),len(soft),overlap_pairs
+ return len(hard),len(soft),overlap_pairs,clock_count
 a=inspect(base,original);b=inspect(other,counter)
 assert a[:2]==(2,1) and b[:2]==(0,1),(a,b)
 assert a[2]>=b[2]
