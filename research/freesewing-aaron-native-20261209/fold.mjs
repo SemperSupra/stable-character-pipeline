@@ -67,6 +67,82 @@ function validatePair(p,f,b){
   const a=f.semantic[p.front].landmarks,z=b.semantic[p.back].landmarks
   req(JSON.stringify(a)===JSON.stringify(z)&&JSON.stringify(p.front_landmarks)===JSON.stringify(a)&&JSON.stringify(p.back_landmarks)===JSON.stringify(z),'endpoint landmark mismatch')
 }
+// Arc-length correspondence preserves original endpoint semantics; it is
+// not an assumption that equal fractions imply equal absolute seam lengths.
+function splitAt(p,t){
+  const mix=(a,b)=>a.map((x,i)=>x+(b[i]-x)*t)
+  if(p.length===2){const m=mix(...p);return [[p[0],m],[m,p[1]]]}
+  const a=mix(p[0],p[1]),b=mix(p[1],p[2]),c=mix(p[2],p[3]),d=mix(a,b),e=mix(b,c),m=mix(d,e)
+  return [[p[0],a,d,m],[m,e,c,p[3]]]
+}
+function arc(p,t=1){
+  if(t===0)return [0,0]
+  const x=t===1?p:splitAt(p,t)[0],out=[x[0]]
+  return flatten(x,.0001,out)
+}
+function simpson(p,t){
+  if(p.length===2)return t*dist(p[0],p[1])
+  const speed=u=>Math.hypot(...p[0].map((_,k)=>3*((1-u)**2*(p[1][k]-p[0][k])+2*u*(1-u)*(p[2][k]-p[1][k])+u*u*(p[3][k]-p[2][k]))))
+  const n=512,dt=t/n
+  let sum=speed(0)+speed(t)
+  for(let i=1;i<n;i++)sum+=(i%2?4:2)*speed(i*dt)
+  return sum*dt/3
+}
+function arcNode(p,f,total){
+  if(f===0)return {t:0,point:p[0],bounds:[0,0],replay:0}
+  if(f===1)return {t:1,point:p.at(-1),bounds:total,replay:0}
+  const target=f*(total[0]+total[1])/2
+  let lo=0,hi=1
+  for(let i=0;i<32;i++){
+    const m=(lo+hi)/2,b=arc(p,m)
+    if((b[0]+b[1])/2<target)lo=m;else hi=m
+  }
+  const t=(lo+hi)/2,bounds=arc(p,t),point=splitAt(p,t)[0].at(-1)
+  const replay=Math.abs(simpson(p,t)-f*simpson(p,1))
+  req(replay<.001,'arc fraction replay')
+  req(bounds[0]<=f*total[1]+.0002&&bounds[1]>=f*total[0]-.0002,'arc fraction bounds')
+  return {t,point,bounds,replay}
+}
+function matchedSeam(front,back,pair,pitch){
+  validatePair(pair,front,back)
+  req(Number.isFinite(pitch)&&pitch>0,'invalid pitch')
+  const a=front.segments[pair.front],b=back.segments[pair.back],A=arc(a),B=arc(b)
+  req(A[0]>0&&B[0]>0,'degenerate seam')
+  const L=simpson(a,1),R=simpson(b,1)
+  req(L>=A[0]-.0001&&L<=A[1]+.0001&&R>=B[0]-.0001&&R<=B[1]+.0001,'independent length bounds')
+  const n=Math.ceil(Math.max(A[1],B[1])/pitch)
+  req(n>0&&n<=2000,'stitch count bound')
+  let previous=null,maxReplay=0,maxLocalGap=0
+  const samples=[]
+  for(let i=0;i<=n;i++){
+    const f=i/n,x=arcNode(a,f,A),y=arcNode(b,f,B)
+    if(previous){
+      req(x.t>previous.x.t&&y.t>previous.y.t,'nonmonotonic correspondence')
+      const left=simpson(a,x.t)-simpson(a,previous.x.t),right=simpson(b,y.t)-simpson(b,previous.y.t)
+      req(left<=pitch+.002&&right<=pitch+.002&&left>0&&right>0,'stitch pitch')
+      maxLocalGap=Math.max(maxLocalGap,Math.abs(left-right))
+    }
+    maxReplay=Math.max(maxReplay,x.replay,y.replay)
+    samples.push({fraction:f,front_t:x.t,back_t:y.t,front_point:x.point,back_point:y.point})
+    previous={x,y}
+  }
+  const signed=[A[0]-B[1],A[1]-B[0]],lengthClass=signed[0]>0||signed[1]<0?'DISJOINT_LENGTH_BOUNDS':'OVERLAPPING_LENGTH_BOUNDS'
+  return {role:pair.role,copy:pair.copy,pitch_mm:pitch,intervals:n,front_bounds_mm:A,back_bounds_mm:B,
+    independent_front_mm:L,independent_back_mm:R,signed_gap_bounds_mm:signed,length_class:lengthClass,
+    max_local_gap_mm:maxLocalGap,max_fraction_replay_mm:maxReplay,samples,physical_sewing:'NOT_RUN'}
+}
+function matchingControls(){
+  const p=[[0,0],[1,0],[2,0],[3,0]],q=[[0,0],[3,0]],a=arcNode(p,.25,arc(p))
+  req(Math.abs(a.point[0]-.75)<1e-7,'linear cubic oracle')
+  req(Math.abs(simpson(q,1)-3)<1e-12,'line oracle')
+  const stretched=[[0,0],[0,2],[4,2],[4,0]]
+  const l=arc(stretched),m=simpson(stretched,1)
+  req(l[0]<=m+.0001&&m<=l[1]+.0001,'curved arc oracle')
+  const reverse=stretched.slice().reverse()
+  req(dist(arcNode(stretched,.25,l).point,arcNode(reverse,.75,arc(reverse)).point)<.001,'reversal oracle')
+  return 4
+}
+const matchingRows=[]
 function draft(scale,chest,sa){
   const measurements={}
   for(const [k,v] of Object.entries(base))measurements[k]=k==='shoulderSlope'?v:Math.round(v*scale*(k==='chest'?chest:1))
@@ -80,6 +156,11 @@ function draft(scale,chest,sa){
   const arm=binding(get('armBinding')),neck=binding(get('neckBinding'))
   const seamPairs=['side','shoulder'].flatMap(role=>['original','mirrored'].map(copy=>pairMetrics(front,back,role,copy)))
   for(const p of seamPairs)validatePair(p,front,back)
+  const matches=seamPairs.flatMap(p=>[5,10].map(pitch=>matchedSeam(front,back,p,pitch)))
+  let matchRejected=0
+  for(const pitch of [0,-1,NaN]){try{matchedSeam(front,back,seamPairs[0],pitch)}catch{matchRejected++}}
+  req(matchRejected===3,'invalid matching pitch accepted')
+  matchingRows.push({scale,chest,sa,matchRejected,matches})
   const armLength=lengthBounds(fh.segments[3]).mid+lengthBounds(bh.segments[3]).mid
   const neckLength=2*(lengthBounds(fh.segments[5]).mid+lengthBounds(bh.segments[5]).mid)
   const armGap=arm.length_mm-.95*armLength,neckGap=neck.length_mm-.95*neckLength
@@ -111,3 +192,10 @@ console.log('FOLD_RECEIPT_BEGIN')
 console.log(JSON.stringify({scope:'native half seam expansion, explicit candidate correspondence, internal canonical geometry roundtrip; not cutline or physical fit',cases:rows.length,full_panels:rows.length*2,
   negative_controls:rows.reduce((s,r)=>s+r.negative,0),rows,lock_sha256:createHash('sha256').update(lock).digest('hex')}))
 console.log('FOLD_RECEIPT_END')
+
+
+req(matchingRows.length===12&&matchingRows.every(r=>r.matches.length===8),'matched seam DOE coverage')
+console.log('MATCHED_SEAM_RECEIPT_BEGIN')
+console.log(JSON.stringify({scope:'native donor seam geometry and independent arc-length correspondence; not stitched mesh boundary, cutline or physical sewing',
+  cases:matchingRows.length,paired_discretizations:matchingRows.reduce((s,r)=>s+r.matches.length,0),analytic_controls:matchingControls(),rows:matchingRows}))
+console.log('MATCHED_SEAM_RECEIPT_END')
