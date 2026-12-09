@@ -1,0 +1,67 @@
+name: Native Aaron source-to-Blender shell handoff
+on:
+  pull_request:
+    paths:
+      - 'research/aaron-blender-handoff-20261209/**'
+      - '.github/workflows/aaron-blender-handoff-20261209.yml'
+permissions:
+  contents: read
+jobs:
+  draft-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Acquire version-pinned public npm packages
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          sha256sum research/freesewing-aaron-native-20261209/semantic.mjs research/freesewing-aaron-native-20261209/fold.mjs research/freesewing-aaron-native-20261209/curve_refine.mjs research/freesewing-aaron-native-20261209/mesh_quality.py research/freesewing-aaron-native-20261209/package-lock.json
+          docker pull node@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+          image="$(docker image inspect node@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb --format '{{.Id}}')"
+          echo "IMAGE_ID=$image" >> "$GITHUB_ENV"
+          docker image inspect "$image" --format '{{json .RepoDigests}}'
+          mkdir -p "$RUNNER_TEMP/aaron"
+          cp research/freesewing-aaron-native-20261209/package.json research/freesewing-aaron-native-20261209/package-lock.json "$RUNNER_TEMP/aaron/"
+          echo 'aeede91b5c7339c61e642b4e10b8802ef4536a7e4fa7b85420e9881b6e4a847e  '"$RUNNER_TEMP/aaron/package-lock.json" | sha256sum -c -
+          docker run --rm --cap-drop=ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/npm-cache \
+            -v "$RUNNER_TEMP/aaron:/work" -w /work "$image" npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          echo LOCK_JSON_BEGIN
+          cat "$RUNNER_TEMP/aaron/package-lock.json"
+          echo LOCK_JSON_END
+          cp research/freesewing-aaron-native-20261209/semantic.mjs research/freesewing-aaron-native-20261209/fold.mjs research/freesewing-aaron-native-20261209/curve_refine.mjs "$RUNNER_TEMP/aaron/"
+      - name: Execute native pattern donor offline
+        run: |
+          set -euo pipefail
+          docker run --rm --network=none --read-only --cap-drop=ALL --security-opt no-new-privileges \
+            --pids-limit 128 --memory 2g --cpus 2 --user 65534:65534 --tmpfs /tmp:rw,noexec,nosuid,size=128m \
+            -e HOME=/tmp -v "$RUNNER_TEMP/aaron:/work:ro" -w /work "$IMAGE_ID" node semantic.mjs
+          docker run --rm --network=none --read-only --cap-drop=ALL \
+            --pids-limit 128 --memory 2g --cpus 2 --user 65534:65534 --tmpfs /tmp:rw,noexec,nosuid,size=128m \
+            --security-opt no-new-privileges -e HOME=/tmp -v "$RUNNER_TEMP/aaron:/work:ro" -w /work "$IMAGE_ID" node fold.mjs --full-mesh-receipt --exact-curve-receipt > "$RUNNER_TEMP/aaron-full-receipt.jsonl"
+          python3 -m venv "$RUNNER_TEMP/gmsh-venv"
+          "$RUNNER_TEMP/gmsh-venv/bin/python" -m pip install --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r research/freesewing-aaron-native-20261209/gmsh.lock.txt
+          if ! "$RUNNER_TEMP/gmsh-venv/bin/python" -c 'import gmsh'; then
+            timeout 90s sudo apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -qq update
+            timeout 120s sudo apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -y -qq install --no-install-recommends libglu1-mesa=9.0.2-1.1build1
+          fi
+          dpkg-query -W libglu1-mesa || true
+          sha256sum research/aaron-blender-handoff-20261209/export_shell.py research/aaron-blender-handoff-20261209/native_shell.py
+          "$RUNNER_TEMP/gmsh-venv/bin/python" research/aaron-blender-handoff-20261209/export_shell.py "$RUNNER_TEMP/aaron-full-receipt.jsonl" "$RUNNER_TEMP/aaron-shell.json"
+          rm -f "$RUNNER_TEMP/aaron-full-receipt.jsonl"
+      - name: Acquire pinned native Blender
+        run: |
+          set -euo pipefail
+          timeout 90s sudo apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -qq update
+          timeout 240s sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -y -qq install --no-install-recommends blender=4.0.2+dfsg-1ubuntu8
+          dpkg-query -W blender
+          echo "aab13f2e20400a7bc161813151acfe4586889aa964624f7a0bcfdfc066f9749d  $(command -v blender)" | sha256sum -c -
+      - name: Native source-shell physical screening
+        run: |
+          set -euo pipefail
+          sha256sum "$RUNNER_TEMP/aaron-shell.json"
+          blender -b -t 2 --python-exit-code 12 --python research/aaron-blender-handoff-20261209/native_shell.py -- "$RUNNER_TEMP/aaron-shell.json"
+          rm -f "$RUNNER_TEMP/aaron-shell.json"
