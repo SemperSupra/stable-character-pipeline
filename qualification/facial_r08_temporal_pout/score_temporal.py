@@ -21,11 +21,8 @@ def decode(path):
  p=json.loads(subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-count_frames",
    "-show_entries","stream=codec_name,nb_read_frames,r_frame_rate,width,height",
    "-of","json",str(path)],timeout=30))["streams"][0]
- if p["codec_name"]!="h264" or p["r_frame_rate"]!="24/1" or int(p["nb_read_frames"])!=48 or p["width"]!=p["height"]!=256:
-  # above chained comparison needs both equal to 256 separately; verify below
-  if p["codec_name"]!="h264" or p["r_frame_rate"]!="24/1" or int(p["nb_read_frames"])!=48 or p["width"]!=256 or p["height"]!=256:
-   raise ValueError("ACTUAL_H264_SOURCE_CLOCK")
- if p["width"]!=256 or p["height"]!=256:raise ValueError("ACTUAL_H264_CAMERA")
+ if p["codec_name"]!="h264" or p["r_frame_rate"]!="24/1" or int(p["nb_read_frames"])!=48 or p["width"]!=256 or p["height"]!=256:
+  raise ValueError("ACTUAL_H264_SOURCE_CLOCK")
  pixels=subprocess.check_output(["ffmpeg","-v","error","-nostdin","-i",str(path),
    "-map","0:v:0","-pix_fmt","rgb24","-f","rawvideo","-"],timeout=120)
  if len(pixels)!=48*256*256*3:raise ValueError("H264_FULL_FRAME_DECODE")
