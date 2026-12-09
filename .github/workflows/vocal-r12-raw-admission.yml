@@ -1,4 +1,4 @@
-name: Vocal R12 raw admission comparison
+name: Vocal R12 raw admission corrective regression
 on:
   pull_request:
     paths:
@@ -15,7 +15,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - name: Verify unchanged source and run original synthetic CLI comparison
+      - name: Verify pinned corrective source and run original synthetic CLI regression
         working-directory: experiments/vocal-multiview/sourceadapter
         env:
           GOPROXY: 'off'
@@ -26,8 +26,8 @@ jobs:
           git rev-parse HEAD
           test "$(git hash-object adapter.go)" = 0225f6e7e9a5327da0332a25fa3f346a7fb84b6b
           test "$(git hash-object cmd/mock-fixtures/main.go)" = 6a0c7a5be795a9e51481bc5109f4e53a07aca8b8
-          test "$(git hash-object cmd/rational-clock-demo/main.go)" = f73b119bcda6bc7185a833a105d00f27ed24a458
-          test "$(git hash-object rationalrdte/oracle.py)" = c44d68398f9a6adae48dbf8ea1ae718e072d8daa
+          test "$(git hash-object cmd/rational-clock-demo/main.go)" = 6a5fc276613e5d0bf2a18739be26bcffcea72022
+          test "$(git hash-object rationalrdte/oracle.py)" = 7441b70553e7c994e03ba73d69b2099ad594bc65
           test "$(git hash-object rationalrdte/sweep.go)" = 5adbda7a2cfe6be8a623cdbbd511e4570ef803de
           go build -o "$RUNNER_TEMP/admission-mock" ./cmd/mock-fixtures
           go build -o "$RUNNER_TEMP/admission-rational" ./cmd/rational-clock-demo
