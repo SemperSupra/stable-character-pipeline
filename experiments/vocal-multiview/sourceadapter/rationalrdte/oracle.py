@@ -9,8 +9,38 @@ from fractions import Fraction
 from pathlib import Path
 import sys
 
+# Never let -O erase this oracle's assertions; fail closed at import time.
+if not __debug__:
+    raise RuntimeError('optimized Python disables oracle evidence checks')
+
+EXPECTED_RATES = ((20,1), (24,1), (30,1), (60,1), (120,1), (25,1), (24000,1001), (30000,1001), (60000,1001), (120000,1001))
+def exact_int(value):
+    return type(value) is int
+
+def optional_int(value):
+    return value is None or exact_int(value)
+
+
 
 def verify(source: dict, result: dict, wav: bytes) -> int:
+    assert isinstance(source, dict) and isinstance(result, dict)
+    assert all(exact_int(source[k]) for k in ('sample_rate_hz', 'audio_samples', 'state_interval_samples', 'time_origin_sample'))
+    assert source['time_origin_sample'] == 0
+    assert isinstance(source['state_indices'], list) and all(exact_int(v) for v in source['state_indices'])
+    assert all(exact_int(result[k]) for k in ('sample_rate_hz', 'duration_samples', 'cadence_samples'))
+    assert isinstance(result['sweeps'], list) and len(result['sweeps']) == len(EXPECTED_RATES)
+    found_rates = []
+    for sweep in result['sweeps']:
+        assert isinstance(sweep, dict) and isinstance(sweep['rate'], dict)
+        fps = sweep['rate']
+        assert exact_int(fps['fps_num']) and exact_int(fps['fps_den'])
+        found_rates.append((fps['fps_num'], fps['fps_den']))
+        assert isinstance(sweep['frames'], list)
+        for frame in sweep['frames']:
+            assert exact_int(frame['frame_index']) and exact_int(frame['frame_start_sample'])
+            assert all(optional_int(frame[k]) for k in ('state_sample_index','state_effective_sample','state_age_samples'))
+    assert sorted(found_rates) == sorted(EXPECTED_RATES), 'missing, repeated, or unexpected rate'
+
     assert result['schema'] == 'vocal_rational_clock_sweep.v0'
     assert result['classification'] == 'PUBLIC_SYNTHETIC_CANDIDATE_NOT_FINAL'
     assert result['source_id'] == source['source_id']
