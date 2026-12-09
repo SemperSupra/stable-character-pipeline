@@ -21,3 +21,15 @@ jobs:
           python3 --version
           sha256sum research/learned-energy-update-20261209/screen.py
           python3 research/learned-energy-update-20261209/screen.py
+      - name: Replay frozen triangular graph transfer and PCG baseline
+        run: |
+          set -euo pipefail
+          sha256sum research/learned-energy-update-20261209/mesh_transfer.py
+          python3 research/learned-energy-update-20261209/mesh_transfer.py > mesh-transfer.json
+          python3 -c 'import json; d=json.load(open("mesh-transfer.json")); print(json.dumps({k:v for k,v in d.items() if k!="rows"},sort_keys=True))'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mesh-transfer-receipt
+          path: mesh-transfer.json
+          if-no-files-found: error
+          retention-days: 3
