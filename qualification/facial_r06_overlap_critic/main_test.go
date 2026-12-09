@@ -84,3 +84,33 @@ func TestEvidenceAbstentionIsExplicit(t *testing.T){
    if strings.Contains(string(b),forbidden){t.Fatal("unearned scientific acceptance")}
  }
 }
+
+func TestEvidenceEventClockBoundaryMatrix(t *testing.T){
+ for _,name:=range []string{"source_original_conflicted.json","source_original_counterfactual.json"}{
+  p,_:=fixture(t,name)
+  tests:=[]struct{name string; index int; role,modality,event string; sample int64; want string}{
+   {"still_start",1,"instant","image","pout",13000,""},
+   {"still_last",1,"instant","image","pout",34999,""},
+   {"still_end",1,"instant","image","pout",35000,"EVIDENCE_EVENT_INSTANT"},
+   {"still_before",1,"instant","image","pout",12999,"EVIDENCE_EVENT_INSTANT"},
+   {"still_duration",1,"instant","image","pout",96000,"EVIDENCE_EVENT_INSTANT"},
+   {"video_start",2,"interval_start","video","pout",13000,""},
+   {"video_start_inside",2,"interval_start","video","pout",13001,"EVIDENCE_EVENT_START"},
+   {"video_start_late",2,"interval_start","video","pout",95000,"EVIDENCE_EVENT_START"},
+   {"video_end",2,"interval_end","video","pout",35000,""},
+   {"video_end_inside",2,"interval_end","video","pout",34999,"EVIDENCE_EVENT_END"},
+   {"video_end_late",2,"interval_end","video","pout",35001,"EVIDENCE_EVENT_END"},
+   {"cross_event",1,"instant","image","speech",24000,"EVIDENCE_EVENT_INSTANT"},
+   {"media_descriptor",2,"descriptor","video","pout",0,"EVIDENCE_DESCRIPTOR_NOT_TEXT"},
+   {"text_nonzero",0,"descriptor","text","speech",1,"TEXT_NOT_OBSERVED_MOTION"},
+   {"text_untimed_late_event",0,"descriptor","text","speech",0,""},
+  }
+  for _,tc:=range tests{t.Run(name+"/"+tc.name,func(t *testing.T){
+   x:=p;x.Evidence=append([]Evidence(nil),p.Evidence...)
+   e:=&x.Evidence[tc.index];e.Role=tc.role;e.Modality=tc.modality;e.EventID=tc.event;e.Sample=tc.sample
+   raw,err:=json.Marshal(x);if err!=nil{t.Fatal(err)}
+   _,err=parse(raw)
+   if tc.want==""{if err!=nil{t.Fatalf("positive rejected %v",err)}}else if err==nil||err.Error()!=tc.want{t.Fatalf("want %s got %v",tc.want,err)}
+  })}
+ }
+}
