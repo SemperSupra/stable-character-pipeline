@@ -1,5 +1,5 @@
 // Original synthetic numerical controls only. No external data or dependencies.
-function clothCase(method, hz, iterations, collision, floor, n=6) {
+function clothCase(method, hz, iterations, collision, floor, n=6, clockNormalized=false) {
   const dt=1/hz, spacing=.06, z=.18, N=n*n, inv=[], p=[], v=[], rest=[], edges=[];
   for(let y=0;y<n;y++) for(let x=0;x<n;x++){
     p.push([x*spacing,y*spacing,z]); rest.push([x*spacing,y*spacing,z]); v.push([0,0,0]); inv.push(y===0&&(x===0||x===n-1)?0:1);
@@ -11,6 +11,7 @@ function clothCase(method, hz, iterations, collision, floor, n=6) {
   }
   let penetration=0, strain=0, anchor=0;
   const alpha=method==="xpbd"?0.00001/(dt*dt):0;
+  const retention=clockNormalized?Math.pow(.99,60/hz):.99;
   for(let step=0;step<Math.round(.6*hz);step++){
     const prev=p.map(q=>q.slice()), lambda=edges.map(()=>0);
     for(let i=0;i<N;i++) if(inv[i]) {v[i][2]-=9.81*dt; for(let k=0;k<3;k++)p[i][k]+=v[i][k]*dt;}
@@ -28,7 +29,7 @@ function clothCase(method, hz, iterations, collision, floor, n=6) {
       if(!p[i].every(Number.isFinite))throw Error("nonfinite");
       penetration=Math.max(penetration,floor-p[i][2]);
       if(!inv[i])anchor=Math.max(anchor,Math.hypot(...p[i].map((a,k)=>a-rest[i][k])));
-      for(let k=0;k<3;k++)v[i][k]=.99*(p[i][k]-prev[i][k])/dt;
+      for(let k=0;k<3;k++)v[i][k]=retention*(p[i][k]-prev[i][k])/dt;
     }
     for(const [i,j,L] of edges)strain=Math.max(strain,Math.abs(Math.hypot(...p[i].map((x,k)=>x-p[j][k]))/L-1));
   }
@@ -40,7 +41,18 @@ function cloth(){
   const negative=clothCase("xpbd",60,2,false,.08);
   if(cases.length!==24||cases.some(x=>x.penetration_m>1e-12||x.anchor_error_m>1e-12||!Number.isFinite(x.max_edge_strain)))throw Error("positive oracle failed");
   if(negative.penetration_m<=.001)throw Error("negative collision control failed");
-  return {lane:"cloth_screen",claim:"narrow synthetic flat-plane contact only; unequal stiffness semantics; not native cloth, NeDO or garment fit",design:"2 methods x 3 time steps x 2 iterations x 2 floor heights; fixed original grid; no performance ranking",cases,negative};
+  // Match elapsed-time velocity retention to the legacy 60 Hz condition;
+  // keep every legacy treatment and compare one factor at a time.
+  const normalized=cases.map(c=>clothCase(c.method,c.hz,c.iterations,true,c.floor,c.n,true));
+  const normalizedNegative=clothCase("xpbd",60,2,false,.08,6,true);
+  const fields=["penetration_m","max_edge_strain","anchor_error_m","center_z_m"];
+  const same=(a,b)=>fields.every(k=>a[k]===b[k]);
+  if(normalized.length!==24||normalized.some(x=>fields.some(k=>!Number.isFinite(x[k]))||x.penetration_m>1e-12||x.anchor_error_m>1e-12))throw Error("normalized contact control failed");
+  if(!cases.every((c,i)=>c.hz!==60||same(c,normalized[i]))||!same(negative,normalizedNegative))throw Error("60 Hz exact replay failed");
+  const dampingRetention=[30,60,120].map(hz=>({hz,legacy:Math.pow(.99,.6*hz),normalized:Math.pow(Math.pow(.99,60/hz),.6*hz)}));
+  if(dampingRetention.some(c=>Math.abs(c.normalized-Math.pow(.99,36))>1e-12)||Math.abs(dampingRetention[0].legacy-dampingRetention[2].legacy)<.1)throw Error("elapsed-time damping oracle failed");
+  if(!normalized.some((x,i)=>Math.abs(x.max_edge_strain-cases[i].max_edge_strain)>1e-6))throw Error("damping factor insensitive");
+  return {lane:"cloth_screen",claim:"narrow synthetic flat-plane contact only; unequal stiffness semantics; not native cloth, NeDO or garment fit",design:"2 methods x 3 time steps x 2 iterations x 2 floor heights; fixed original grid; no performance ranking",cases,negative,damping_screen:{reference_hz:60,normalized,normalizedNegative,dampingRetention,matched_max_strain_delta:normalized.map((x,i)=>x.max_edge_strain-cases[i].max_edge_strain),claim:"one factor isolated; constraint stiffness and iteration effects remain confounded"}};
 }
 function geometry(){
   const tri=[[-1,-1,0],[1,-1,0],[0,1,0]], sq=(a,b)=>a.reduce((s,x,k)=>s+(x-b[k])**2,0);
