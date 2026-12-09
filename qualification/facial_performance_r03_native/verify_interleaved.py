@@ -31,6 +31,28 @@ def ordered(rows, samples, factors=FACTORS):
 def same_geometry(coarse, fine):
     need(all(coarse[k]==fine[k] for k in ("baseline","corrected","edges","triangles")),"COINCIDENT_NATIVE_GEOMETRY_DRIFT")
 
+OBJECTIVES=("triangle_samples","peak_correction_speed_m_s","peak_relative_edge_change")
+
+def pareto(rows):
+    # All objectives are minimized; equal vectors never dominate each other.
+    need(len({r["id"] for r in rows})==len(rows),"OBJECTIVE_DUPLICATE")
+    for r in rows:
+        need(all(type(r[k]) in (int,float) and math.isfinite(r[k]) and r[k]>=0 for k in OBJECTIVES),"OBJECTIVE_VALUE")
+    def dominates(a,b):
+        return all(a[k]<=b[k] for k in OBJECTIVES) and any(a[k]<b[k] for k in OBJECTIVES)
+    return [{"id":r["id"],"dominated_by":[a["id"] for a in rows if dominates(a,r)]} for r in rows]
+
+def objective_controls():
+    def row(id,a,b,c): return dict(id=id,triangle_samples=a,peak_correction_speed_m_s=b,peak_relative_edge_change=c)
+    rows=[row("a",1,2,3),row("tie",1,2,3),row("dominated",2,3,4),row("tradeoff",0,4,3)]
+    result={r["id"]:r["dominated_by"] for r in pareto(rows)}
+    need(result=={"a":[],"tie":[],"dominated":["a","tie"],"tradeoff":[]},"PARETO_CONTROL")
+    for bad in ([row("a",1,2,3),row("a",2,3,4)],[row("nan",1,float("nan"),3)],[row("negative",-1,2,3)]):
+        try: pareto(bad)
+        except ValueError: continue
+        raise RuntimeError("INVALID_OBJECTIVE_ACCEPTED")
+    return 4
+
 def controls():
     f=(("hard","linear"),)
     rows=[dict(mode="hard",interpolation="linear",sample=s) for s in FINE]
@@ -44,6 +66,7 @@ def controls():
         try: test()
         except ValueError: continue
         raise RuntimeError("INVALID_INTERLEAVED_CONTROL_ACCEPTED")
+    objective_controls()
     return len(bad)
 
 def verify(root):
@@ -93,10 +116,14 @@ def verify(root):
     baseline={}
     out=[]
     max_speed_residual=0.
+    max_strain_residual=0.
+    objectives=[]
     for m,i in FACTORS:
         groups={kind:{plane:Counter() for plane in ("baseline","corrected")} for kind in ("coarse","midpoint")}
         hits={}
         last=None
+        peak_speed=0.
+        peak_strain=0.
         for s in FINE:
             k=(m,i,s); row=f[k]; report=g[k]
             need(row["edges"]==edges and row["triangles"]==triangles and len(row["baseline"])==len(row["corrected"])==362,"LIP_TOPOLOGY")
@@ -115,7 +142,20 @@ def verify(root):
                 err=abs(speed-report["correction_velocity_max_m_s"])
                 need(math.isfinite(err) and err<=1e-4,"SPEED_REPLAY")
                 max_speed_residual=max(max_speed_residual,err)
+                peak_speed=max(peak_speed,speed)
             last=disp
+            # Reconstruct edge distortion directly from the native indexed arrays.
+            strains=[]
+            for a,b in edges:
+                length=math.dist(row["baseline"][a],row["baseline"][b])
+                if length>1e-8:
+                    strains.append(abs(math.dist(row["corrected"][a],row["corrected"][b])/length-1.))
+            need(bool(strains),"OBJECTIVE_EDGE_COVERAGE")
+            strain=max(strains)
+            err=abs(strain-report["max_edge_relative_change"])
+            need(math.isfinite(err) and err<=1e-4,"OBJECTIVE_STRAIN_REPLAY")
+            max_strain_residual=max(max_strain_residual,err)
+            peak_strain=max(peak_strain,strain)
             if s not in baseline:
                 baseline[s]=(row["baseline"],triangle_screen(row["baseline"],triangles,hulls[s],bounds[s]))
             original,base=baseline[s]
@@ -129,9 +169,13 @@ def verify(root):
         need(dict(groups["coarse"]["baseline"])==prior["baseline"] and dict(groups["coarse"]["corrected"])==prior["corrected"],"COARSE_TRIANGLE_REPLAY")
         new_only=[s for s in sorted(MID) if hits[s] and not hits[s-250] and not hits[s+250]]
         missed_mid=[s for s in sorted(MID) if not hits[s] and hits[s-250] and hits[s+250]]
+        objectives.append({"id":m+"/"+i,"triangle_samples":sum(groups[k]["corrected"]["triangle_samples"] for k in ("coarse","midpoint")),
+                           "coarse_triangle_samples":groups["coarse"]["corrected"]["triangle_samples"],
+                           "midpoint_triangle_samples":groups["midpoint"]["corrected"]["triangle_samples"],
+                           "peak_correction_speed_m_s":peak_speed,"peak_relative_edge_change":peak_strain})
         out.append({"mode":m,"interpolation":i,**groups,"midpoint_hits_between_clear_endpoints":new_only,
                     "midpoint_clear_between_hit_endpoints":missed_mid})
-    return {"schema":"scp.r03.independent_interleaved.v0","bindings":{"coarse_packet":digest(cp_raw),"coarse_vertices":digest(cw_raw),"coarse_observer":digest(sr_raw),"fine_packet":digest(fp_raw),"fine_vertices":digest(fw_raw)},
+    return {"paired_objective_screen":{"scope":"one synthetic fixture, sampled clock only; no held-out morphology or treatment selection","objectives":objectives,"dominance":pareto(objectives),"strain_replay_max_residual":max_strain_residual,"negative_controls":objective_controls(),"treatment_selected":False},"schema":"scp.r03.independent_interleaved.v0","bindings":{"coarse_packet":digest(cp_raw),"coarse_vertices":digest(cw_raw),"coarse_observer":digest(sr_raw),"fine_packet":digest(fp_raw),"fine_vertices":digest(fw_raw)},
             "poses":len(FINE),"coincident_rows":len(c),"interleaved_rows":len(f),"midpoint_poses":len(MID),
             "max_speed_residual_m_s":max_speed_residual,"summary":out,"physical_contact":"UNKNOWN",
             "physical_or_activity_acceptance":False,"continuous_time_collision_freedom":"UNKNOWN"}
