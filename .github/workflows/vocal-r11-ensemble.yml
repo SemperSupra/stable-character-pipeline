@@ -1,0 +1,41 @@
+name: Vocal R11-B public overlapping source admission
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/sourceadapter/ensemble/**'
+      - 'experiments/vocal-multiview/sourceadapter/cmd/ensemble-demo/**'
+      - '.github/workflows/vocal-r11-ensemble.yml'
+permissions:
+  contents: read
+jobs:
+  ensemble-clock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Pinned read-only actual PR test-merge source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Offline native Go race, vet, and falsifiers
+        working-directory: experiments/vocal-multiview/sourceadapter
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+        run: |
+          set -euo pipefail
+          go test -race -count=1 ./...
+          go vet ./...
+          go build -o "$RUNNER_TEMP/ensemble-demo" ./cmd/ensemble-demo
+      - name: Actual three synthetic WAV sources and independent Fraction/PCM oracle
+        working-directory: experiments/vocal-multiview/sourceadapter
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/ensemble-demo" -out "$RUNNER_TEMP/r11-multi-sources" > "$RUNNER_TEMP/r11-ensemble-receipt.json"
+          python3 ensemble/oracle.py "$RUNNER_TEMP/r11-ensemble-receipt.json" "$RUNNER_TEMP/r11-multi-sources"
+          if "$RUNNER_TEMP/ensemble-demo" > /dev/null 2>&1; then
+            echo 'ERROR: missing output path admitted'; exit 1
+          fi
+          sha256sum "$RUNNER_TEMP/r11-ensemble-receipt.json"
+          echo 'PASS public three-source scene with causal start/end state holds; no audio mixing, physiology or protected source'
