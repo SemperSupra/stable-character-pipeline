@@ -53,3 +53,9 @@ jobs:
           set -euo pipefail
           sha256sum research/cloth-screen-20261208/elastic_clock.py
           python3 research/cloth-screen-20261208/elastic_clock.py
+      - name: Unilateral elastic impact clock oracle
+        if: matrix.lane == 'cloth'
+        run: |
+          set -euo pipefail
+          sha256sum research/cloth-screen-20261208/impact_clock.py
+          python3 research/cloth-screen-20261208/impact_clock.py
