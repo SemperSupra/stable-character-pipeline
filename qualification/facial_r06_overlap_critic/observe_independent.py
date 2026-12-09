@@ -6,6 +6,22 @@ from pathlib import Path
 assert len(sys.argv)==5
 base=Path(sys.argv[1]); original=Path(sys.argv[2])
 other=Path(sys.argv[3]); counter=Path(sys.argv[4])
+def binds_observation(observation,events,global_duration):
+ event=events.get(observation["event_id"])
+ if event is None:return False
+ sample=observation["sample"]
+ if not 0<=sample<=global_duration:return False
+ if observation["modality"]=="text":
+  return observation["origin"]=="intent" and observation["role"]=="descriptor" and sample==0
+ if observation["origin"]=="intent":return False
+ lo,hi=event["start_sample"],event["end_sample"]
+ role=observation["role"]
+ if observation["modality"]=="image" and role!="instant":return False
+ if role=="instant":return lo<=sample<hi
+ if role=="interval_start":return sample==lo
+ if role=="interval_end":return sample==hi
+ return False
+
 def inspect(source,result):
  p=json.loads(source.read_text())
  r=json.loads(result.read_text())
@@ -16,6 +32,17 @@ def inspect(source,result):
  assert r["source_sha256"]==p["source_sha256"]
  assert p["audio_hz"]==48000 and p["duration_samples"]==96000
  events={x["id"]:x for x in p["events"]}
+ assert all(binds_observation(o,events,p["duration_samples"]) for o in p["evidence"]),"OUT_OF_EVENT_EVIDENCE_ORACLE"
+ # Hostile independent source changes, not dependent on Go producer code:
+ # a still at its event end is NOT inside [start,end), and an interval start
+ # cannot be moved to another event while remaining in scene bounds.
+ import copy
+ mutated=copy.deepcopy(p["evidence"][1])
+ mutated["sample"]=events[mutated["event_id"]]["end_sample"]
+ assert not binds_observation(mutated,events,p["duration_samples"])
+ moved=copy.deepcopy(p["evidence"][2])
+ moved["sample"]=p["duration_samples"]-1
+ assert not binds_observation(moved,events,p["duration_samples"])
  overlap_pairs=sum(
   max(a["start_sample"],b["start_sample"]) < min(a["end_sample"],b["end_sample"])
   for i,a in enumerate(p["events"])
