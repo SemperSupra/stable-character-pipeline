@@ -135,7 +135,7 @@ func validate(p Packet)error{
  for _,e:=range p.Evidence{
   if !idok(e.ID)||used[e.ID]{return errors.New("EVIDENCE_ID")}
   used[e.ID]=true
-  if _,ok:=events[e.EventID];!ok{return errors.New("EVIDENCE_UNBOUND_EVENT")}
+  bound,ok:=events[e.EventID];if !ok{return errors.New("EVIDENCE_UNBOUND_EVENT")}
   if e.Sample<0||e.Sample>p.DurationSamples{return errors.New("EVIDENCE_CLOCK")}
   switch e.Modality{case "image","video","audio","text":default:return errors.New("EVIDENCE_MODALITY")}
   switch e.Origin{case "source_annotated","inferred","intent":default:return errors.New("EVIDENCE_ORIGIN")}
@@ -143,6 +143,20 @@ func validate(p Packet)error{
   if e.Modality=="text"&&(e.Origin!="intent"||e.Role!="descriptor"||e.Sample!=0){return errors.New("TEXT_NOT_OBSERVED_MOTION")}
   if e.Modality=="image"&&e.Role!="instant"{return errors.New("STILL_IMAGE_NO_INTERVAL_BOUNDARY")}
   if e.Modality!="text"&&e.Origin=="intent"{return errors.New("MEDIA_NOT_INTENT")}
+  // R06 SOURCE-ANNOTATION BINDING: all non-text evidence must stay within its
+  // named event. Event ranges are [Start,End), while interval_end may equal
+  // End as an exclusive boundary. No uncertainty field exists in this v0.
+  if e.Modality!="text"{
+   switch e.Role{
+   case "instant":
+    if e.Sample<bound.Start||e.Sample>=bound.End{return errors.New("INSTANT_OUTSIDE_EVENT")}
+   case "interval_start":
+    if e.Sample!=bound.Start{return errors.New("BOUNDARY_START_NOT_EVENT_START")}
+   case "interval_end":
+    if e.Sample!=bound.End{return errors.New("BOUNDARY_END_NOT_EVENT_END")}
+   default:return errors.New("MEDIA_DESCRIPTOR_NOT_TIMED_EVIDENCE")
+   }
+  }
  }
  seen:=map[string]bool{}
  for _,c:=range p.Constraints{
