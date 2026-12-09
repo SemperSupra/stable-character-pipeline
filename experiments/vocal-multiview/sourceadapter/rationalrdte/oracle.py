@@ -9,6 +9,7 @@ from fractions import Fraction
 from pathlib import Path
 import sys
 import struct
+import math
 
 
 RATES = ((20,1),(24,1),(30,1),(60,1),(120,1),(25,1),(24000,1001),(30000,1001),(60000,1001),(120000,1001))
@@ -16,6 +17,59 @@ RATES = ((20,1),(24,1),(30,1),(60,1),(120,1),(25,1),(24000,1001),(30000,1001),(6
 def require(condition, label="ORACLE_CONTRACT"):
     if not condition:
         raise AssertionError(label)
+
+def unique_object(pairs):
+    out = {}
+    for key, value in pairs:
+        require(key not in out, "JSON_DUPLICATE_KEY:" + key)
+        out[key] = value
+    return out
+
+
+def reject_constant(token):
+    raise AssertionError("JSON_NONFINITE:" + token)
+
+
+def finite_float(token):
+    value = float(token)
+    require(math.isfinite(value), "JSON_NONFINITE:" + token)
+    return value
+
+
+def parse_document(raw):
+    """Strict UTF-8 object admission; reject ambiguity before semantic checks."""
+    require(type(raw) is bytes, "JSON_INPUT_TYPE")
+    try:
+        value = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object,
+                           parse_constant=reject_constant, parse_float=finite_float)
+    except (UnicodeError, ValueError) as error:
+        raise AssertionError("JSON_SYNTAX") from error
+    require(type(value) is dict, "JSON_ROOT_OBJECT")
+    return value
+
+
+OUTPUT_KEYS = frozenset(("schema", "classification", "source_id", "source_version",
+    "source_sha256", "source_semantics", "sample_rate_hz", "duration_samples",
+    "cadence_samples", "scientific_status", "result", "sweeps"))
+
+
+def exact_keys(obj, keys, label):
+    require(type(obj) is dict and obj.keys() == keys, "JSON_SHAPE:" + label)
+
+
+def require_shapes(source, result):
+    # Source envelope is independently versioned: validate consumed shapes only.
+    require(type(source) is dict, "JSON_SHAPE:source")
+    require(type(source.get("state_indices")) is list, "JSON_SHAPE:state_indices")
+    exact_keys(result, OUTPUT_KEYS, "result")
+    require(type(result["sweeps"]) is list, "JSON_SHAPE:sweeps")
+    for sweep in result["sweeps"]:
+        exact_keys(sweep, {"rate", "frames"}, "cell")
+        exact_keys(sweep["rate"], {"fps_num", "fps_den"}, "rate")
+        require(type(sweep["frames"]) is list, "JSON_SHAPE:frames")
+        for frame in sweep["frames"]:
+            require(type(frame) is dict, "JSON_SHAPE:frame")
+
 
 def integer_fields(row, fields, nullable=()):
     for key in fields:
@@ -39,6 +93,7 @@ def verify_pcm(wav, samples):
     return samples
 
 def verify(source: dict, result: dict, wav: bytes) -> int:
+    require_shapes(source, result)
     require(result['schema'] == 'vocal_rational_clock_sweep.v0')
     require(result['classification'] == 'PUBLIC_SYNTHETIC_CANDIDATE_NOT_FINAL')
     require(result['source_id'] == source['source_id'])
@@ -106,9 +161,60 @@ def main():
     if len(sys.argv) != 4:
         raise SystemExit('usage: oracle.py <envelope.json> <receipt.json> <wav>')
     manifest, receipt, wave = map(Path, sys.argv[1:])
-    source = json.loads(manifest.read_text())
-    result = json.loads(receipt.read_text())
+    source = parse_document(manifest.read_bytes())
+    result = parse_document(receipt.read_bytes())
     count = verify(source, result, wave.read_bytes())
+    # Reproduce the old decoder's last-key-wins ambiguity using semantically
+    # identical source and receipt objects. Neither digest nor clocks change.
+    for original in (source, result):
+        encoded = json.dumps(original, allow_nan=False).encode("utf-8")
+        duplicate = b'{"source_id":' + json.dumps(original["source_id"]).encode("utf-8") + b',' + encoded[1:]
+        require(json.loads(duplicate) == original, "BASELINE_DUPLICATE_CONTROL")
+        try:
+            parse_document(duplicate)
+        except AssertionError as error:
+            require(str(error).startswith("JSON_DUPLICATE_KEY:"), "WRONG_DUPLICATE_FALSIFIER")
+        else:
+            raise AssertionError("duplicate source identity admitted")
+        reordered = json.dumps(original, sort_keys=True, allow_nan=False).encode("utf-8")
+        require(parse_document(reordered) == original, "JSON_VALID_REORDER")
+    syntax_mutants = (
+        (b'{"nested":{"x":1,"x":1}}', "JSON_DUPLICATE_KEY:"),
+        (br'{"source_id":"x","source_\u0069d":"x"}', "JSON_DUPLICATE_KEY:"),
+        (b'{"x":NaN}', "JSON_NONFINITE:"),
+        (b'{"x":Infinity}', "JSON_NONFINITE:"),
+        (b'{"x":-Infinity}', "JSON_NONFINITE:"),
+        (b'{"x":1e999}', "JSON_NONFINITE:"),
+        (b'{}{}', "JSON_SYNTAX"),
+        (b'{"x":}', "JSON_SYNTAX"),
+        (b'{"x":"\xff"}', "JSON_SYNTAX"),
+        (b'[]', "JSON_ROOT_OBJECT"),
+        (b'null', "JSON_ROOT_OBJECT"),
+    )
+    for raw, expected in syntax_mutants:
+        try:
+            parse_document(raw)
+        except AssertionError as error:
+            require(str(error).startswith(expected), "WRONG_JSON_FALSIFIER")
+        else:
+            raise AssertionError("malformed JSON admitted")
+    shape_mutants = []
+    bad = copy.deepcopy(result); bad["unexpected"] = True; shape_mutants.append((source, bad))
+    bad = copy.deepcopy(result); del bad["schema"]; shape_mutants.append((source, bad))
+    bad = copy.deepcopy(result); bad["sweeps"] = {}; shape_mutants.append((source, bad))
+    bad = copy.deepcopy(result); bad["sweeps"][0]["unexpected"] = 0; shape_mutants.append((source, bad))
+    bad = copy.deepcopy(result); bad["sweeps"][0]["rate"]["unexpected"] = 0; shape_mutants.append((source, bad))
+    bad = copy.deepcopy(result); bad["sweeps"][0]["frames"] = {}; shape_mutants.append((source, bad))
+    bad = copy.deepcopy(result); bad["sweeps"][0]["frames"][0] = []; shape_mutants.append((source, bad))
+    badsrc = copy.deepcopy(source); badsrc["state_indices"] = {}; shape_mutants.append((badsrc, result))
+    for src, rec in shape_mutants:
+        try:
+            verify(src, rec, wave.read_bytes())
+        except AssertionError as error:
+            require(str(error).startswith("JSON_SHAPE:"), "WRONG_SHAPE_FALSIFIER")
+        else:
+            raise AssertionError("malformed schema admitted")
+    print("PASS_JSON_CONTROLS baseline_duplicate_accepts=2 duplicate_rejections=2 malformed=11 shapes=8 valid_reorders=2")
     # The independent oracle must be sensitive to deliberate corruptions.
     shifted = copy.deepcopy(result)
     shifted['sweeps'][0]['frames'][1]['frame_start_sample'] += 1
