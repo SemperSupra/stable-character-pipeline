@@ -497,7 +497,43 @@ function jacobianScreen(){
     exact_centroid_velocity_max_m_s:exactCenterVelMax,
     improved_shape_cases:clockRows.filter(x=>x.improvement_m>0).length,
     improved_beyond_refinement_cases:clockRows.filter(x=>x.improvement_exceeds_refinement).length,rows:clockRows};
-  return {common_clock_integrator:commonClock,equal_work_clock:equalWork,time_integrated_strip:dynamics,heldout_coupling:heldout,coupled_strip:strip,claim:"analytic four-free-point signed dihedral gradient; isolated differential and small-step tests only, not a coupled cloth solver or physical fit",cases,invalid_rejected:rejected,sign_mutation_detected:true};
+  // Diagnose the unresolved fine-reference disagreement independently of the
+  // coarse integrator comparison. Fixed XPBD compliance, two sweep budgets,
+  // three clocks; no reference designated as physical truth.
+  const refineRows=[];
+  for(const mass of [[1,.7,2,.5,1.3],[0,1,2,.5,1.5]])for(const order of ["forward","reverse"])for(const L of equalLoads){
+    const traces=new Map();
+    for(const hz of [480,960,1920])for(const sweeps of [8,32]){
+      const x=clockTrajectory(heldInput,mass,"xpbd",hz,sweeps,order,L.a,"exact_flight");
+      const centroid=centerOracle(x,mass,L.a);
+      if(centroid&&(centroid.position_max_m>1e-10||centroid.velocity_max_m_s>1e-9))throw Error("refinement centroid");
+      traces.set(hz+"/"+sweeps,x);
+    }
+    const contrasts=[];
+    for(const hz of [480,960,1920]){
+      const a=traces.get(hz+"/8"),b=traces.get(hz+"/32");
+      if(b.projections!==4*a.projections)throw Error("refinement work count");
+      contrasts.push({factor:"sweeps",hz,from:8,to:32,...traceError(a,b,mass)});
+    }
+    for(const sweeps of [8,32])for(const hz of [480,960]){
+      const a=traces.get(hz+"/"+sweeps),b=traces.get((2*hz)+"/"+sweeps);
+      if(b.projections!==2*a.projections)throw Error("refinement clock work count");
+      contrasts.push({factor:"clock",sweeps,from:hz,to:2*hz,...traceError(a,b,mass)});
+    }
+    const historical=clockRows.find(x=>x.method==="xpbd"&&x.hz===30&&x.order===order&&x.load===L.id&&JSON.stringify(x.inverse_masses)===JSON.stringify(mass));
+    const replay=contrasts.find(x=>x.factor==="clock"&&x.sweeps===8&&x.from===480);
+    if(!historical||replay.max_rms_m!==historical.refinement.max_rms_m)throw Error("refinement historical replay");
+    const c1=contrasts.find(x=>x.factor==="clock"&&x.sweeps===32&&x.from===480);
+    const c2=contrasts.find(x=>x.factor==="clock"&&x.sweeps===32&&x.from===960);
+    refineRows.push({inverse_masses:mass,order,load:L.id,contrasts,ratio_32_sweep_clock:c1.max_rms_m===0?null:c2.max_rms_m/c1.max_rms_m,
+      traces:Array.from(traces,([key,x])=>({key,projections:x.projections,samples:x.samples}))});
+  }
+  const exactSelf=traceError({samples:[{t:.1,points:heldRest}]},{samples:[{t:.1,points:heldRest}]},[0,1,2,.5,1.5]);
+  let clockMismatch=false;
+  try{traceError({samples:[{t:.1,points:heldRest}]},{samples:[{t:.2,points:heldRest}]},[0,1,2,.5,1.5]);}catch(e){if(!/clock sample mismatch/.test(e.message))throw e;clockMismatch=true;}
+  if(refineRows.length!==8||refineRows.some(x=>x.contrasts.length!==7)||exactSelf.max_rms_m!==0||!clockMismatch)throw Error("fine refinement control");
+  const refinementScreen={claim:"same split XPBD model, fixed compliance, separate time-step and sweep refinement; no physical reference or automatic selection",rows:refineRows,negative_clock_control:clockMismatch};
+  return {fine_reference_refinement:refinementScreen,common_clock_integrator:commonClock,equal_work_clock:equalWork,time_integrated_strip:dynamics,heldout_coupling:heldout,coupled_strip:strip,claim:"analytic four-free-point signed dihedral gradient; isolated differential and small-step tests only, not a coupled cloth solver or physical fit",cases,invalid_rejected:rejected,sign_mutation_detected:true};
 }
 function cloth(){
   const cases=[];
