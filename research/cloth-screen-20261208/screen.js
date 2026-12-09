@@ -1,5 +1,12 @@
 // Original synthetic numerical controls only. No external data or dependencies.
-function clothCase(method, hz, iterations, collision, floor, n=6, clockNormalized=false) {
+// Match only the isolated scalar constraint's end-of-solve residual.
+// This is not a calibrated physical material or a coupled solver equivalence.
+function matchedPbdStiffness(hz, iterations, w) {
+  if(!Number.isFinite(hz)||hz<=0||!Number.isInteger(iterations)||iterations<1||!Number.isFinite(w)||w<=0)throw Error("invalid calibration input");
+  const alpha=.00001*hz*hz;
+  return 1-Math.pow(alpha/(w+alpha),1/iterations);
+}
+function clothCase(method, hz, iterations, collision, floor, n=6, clockNormalized=false, matchIsolated=false) {
   const dt=1/hz, spacing=.06, z=.18, N=n*n, inv=[], p=[], v=[], rest=[], edges=[];
   for(let y=0;y<n;y++) for(let x=0;x<n;x++){
     p.push([x*spacing,y*spacing,z]); rest.push([x*spacing,y*spacing,z]); v.push([0,0,0]); inv.push(y===0&&(x===0||x===n-1)?0:1);
@@ -19,7 +26,7 @@ function clothCase(method, hz, iterations, collision, floor, n=6, clockNormalize
       edges.forEach(([i,j,L],e)=>{
         const d=p[i].map((x,k)=>x-p[j][k]), len=Math.hypot(...d), w=inv[i]+inv[j];
         if(!w||len<1e-12)return;
-        const C=len-L, dl=method==="xpbd"?(-C-alpha*lambda[e])/(w+alpha):(-.35*C/w);
+        const C=len-L, dl=method==="xpbd"?(-C-alpha*lambda[e])/(w+alpha):(-(matchIsolated?matchedPbdStiffness(hz,iterations,w):.35)*C/w);
         lambda[e]+=dl;
         for(let k=0;k<3;k++){const a=dl*d[k]/len;p[i][k]+=inv[i]*a;p[j][k]-=inv[j]*a;}
       });
@@ -52,7 +59,28 @@ function cloth(){
   const dampingRetention=[30,60,120].map(hz=>({hz,legacy:Math.pow(.99,.6*hz),normalized:Math.pow(Math.pow(.99,60/hz),.6*hz)}));
   if(dampingRetention.some(c=>Math.abs(c.normalized-Math.pow(.99,36))>1e-12)||Math.abs(dampingRetention[0].legacy-dampingRetention[2].legacy)<.1)throw Error("elapsed-time damping oracle failed");
   if(!normalized.some((x,i)=>Math.abs(x.max_edge_strain-cases[i].max_edge_strain)>1e-6))throw Error("damping factor insensitive");
-  return {lane:"cloth_screen",claim:"narrow synthetic flat-plane contact only; unequal stiffness semantics; not native cloth, NeDO or garment fit",design:"2 methods x 3 time steps x 2 iterations x 2 floor heights; fixed original grid; no performance ranking",cases,negative,damping_screen:{reference_hz:60,normalized,normalizedNegative,dampingRetention,matched_max_strain_delta:normalized.map((x,i)=>x.max_edge_strain-cases[i].max_edge_strain),claim:"one factor isolated; constraint stiffness and iteration effects remain confounded"}};
+  // Independently step a scalar two-body extension, including signed compression.
+  const calibration=[];
+  for(const w of [1,2])for(const hz of [30,60,120])for(const iterations of [2,8]) {
+    const a=.00001*hz*hz,k=matchedPbdStiffness(hz,iterations,w),expected=a/(w+a);
+    for(const initial of [-.02,.02]) {
+      let p=initial,x=initial,lambda=0,legacy=initial;
+      for(let j=0;j<iterations;j++){
+        p-=k*p;legacy-=.35*legacy;
+        const dl=(-x-a*lambda)/(w+a);lambda+=dl;x+=w*dl;
+      }
+      if(Math.abs(p/initial-expected)>1e-12||Math.abs(x/initial-expected)>1e-12)throw Error("isolated constraint residual mismatch");
+      calibration.push({w,hz,iterations,initial_m:initial,pbd_stiffness:k,expected_residual:expected,pbd_residual:p/initial,xpbd_residual:x/initial,legacy_residual:legacy/initial});
+    }
+  }
+  let invalid=0;for(const args of [[0,2,1],[60,0,1],[60,2,0],[NaN,2,1]])try{matchedPbdStiffness(...args);}catch(e){invalid++;}
+  if(calibration.length!==24||invalid!==4||!calibration.some(c=>Math.abs(c.legacy_residual-c.expected_residual)>.1))throw Error("calibration negative control failed");
+  const legacyPbd=normalized.filter(c=>c.method==="pbd");
+  const matched=legacyPbd.map(c=>clothCase(c.method,c.hz,c.iterations,true,c.floor,c.n,true,true));
+  if(matched.length!==12||matched.some(c=>fields.some(k=>!Number.isFinite(c[k]))||c.penetration_m>1e-12||c.anchor_error_m>1e-12))throw Error("matched cloth contact control failed");
+  const deltas=matched.map((c,i)=>c.max_edge_strain-legacyPbd[i].max_edge_strain);
+  if(!deltas.some(x=>Math.abs(x)>1e-6))throw Error("stiffness factor insensitive");
+  return {isolated_stiffness_screen:{claim:"isolated scalar residual match only; coupled grid and physical material equivalence remain unknown",calibration,invalid_rejected:invalid,matched,matched_max_strain_delta:deltas},lane:"cloth_screen",claim:"narrow synthetic flat-plane contact only; unequal stiffness semantics; not native cloth, NeDO or garment fit",design:"2 methods x 3 time steps x 2 iterations x 2 floor heights; fixed original grid; no performance ranking",cases,negative,damping_screen:{reference_hz:60,normalized,normalizedNegative,dampingRetention,matched_max_strain_delta:normalized.map((x,i)=>x.max_edge_strain-cases[i].max_edge_strain),claim:"one factor isolated; constraint stiffness and iteration effects remain confounded"}};
 }
 function geometry(){
   const tri=[[-1,-1,0],[1,-1,0],[0,1,0]], sq=(a,b)=>a.reduce((s,x,k)=>s+(x-b[k])**2,0);
