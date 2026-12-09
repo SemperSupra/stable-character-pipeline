@@ -25,9 +25,7 @@ jobs:
           echo "IMAGE_ID=$image" >> "$GITHUB_ENV"
           docker image inspect "$image" --format '{{json .RepoDigests}}'
           mkdir -p "$RUNNER_TEMP/aaron"
-          cp research/freesewing-aaron-native-20261209/package.json "$RUNNER_TEMP/aaron/"
-          docker run --rm --cap-drop=ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/npm-cache \
-            -v "$RUNNER_TEMP/aaron:/work" -w /work "$image" npm install --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          cp research/freesewing-aaron-native-20261209/package.json research/freesewing-aaron-native-20261209/package-lock.json "$RUNNER_TEMP/aaron/"
           echo 'aeede91b5c7339c61e642b4e10b8802ef4536a7e4fa7b85420e9881b6e4a847e  '"$RUNNER_TEMP/aaron/package-lock.json" | sha256sum -c -
           docker run --rm --cap-drop=ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/npm-cache \
             -v "$RUNNER_TEMP/aaron:/work" -w /work "$image" npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
