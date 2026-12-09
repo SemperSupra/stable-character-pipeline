@@ -39,7 +39,7 @@ def objective(s,x):
         E+=.5*m*sum(v*v for v in d);g[i]=[m*v for v in d]
     for a,b,L,K in edges:
         d=[x[a][t]-x[b][t] for t in range(3)]
-        length=math.sqrt(sum(v*v for v in d))
+        length=math.dist(x[a],x[b])  # Same norm convention as rest-length construction.
         if length<=L:continue
         E+=.5*K*(length-L)**2
         scale=K*(length-L)/length
@@ -53,7 +53,7 @@ def objective(s,x):
 def independent_energy(s,x):
     _,pins,mass,target,edges,_=s
     return .5*(math.fsum(mass[i]*math.dist(x[i],target[i])**2 for i in range(len(x)) if i not in pins)+
-               math.fsum(K*max(0.,math.dist(x[a],x[b])-L)**2 for a,b,L,K in edges))
+               math.fsum(K*max(0.,math.hypot(*(u-v for u,v in zip(x[a],x[b])))-L)**2 for a,b,L,K in edges))
 
 def certificate(s,x,floor):
     _,pins,mass,_,_,_=s
@@ -131,6 +131,10 @@ def main():
     rest_s=(rest,pins,mass,rest,edges,D)
     E,bound,res=certificate(rest_s,rest,0.)
     require(E==0 and bound==0,"rest stationarity")
+    shifted=list(rest);i=max(set(range(len(rest)))-pins);p=shifted[i]
+    shifted[i]=(p[0]+.001,p[1],p[2])
+    Ebad,badbound,_=certificate(rest_s,shifted,0.)
+    require(Ebad>1e-8 and badbound>1e-8,"displaced-rest negative")
     require(len(rows)==12 and emax<1e-9 and any(r["active"]>0 for r in rows) and any(r["taut"]<r["edge_count"] for r in rows),"coverage")
     summary={}
     for b in ("8","32","128"):
@@ -140,7 +144,7 @@ def main():
         summary[b]["accel_beats_diag"]=sum(r["methods"]["accelerated_diag"][b]["energy"]<r["methods"]["diag"][b]["energy"] for r in rows)
     print("CONTACT_OPTIMIZER_RECEIPT_BEGIN")
     print(json.dumps({"scope":"convex nonlinear tension-only graph plus inertia and plane contact; not physical cloth","seed":seed,"cases":len(rows),"fd_gradient_max":fdmax,"independent_energy_error":emax,
-        "max_reference_gap_upper":max(r["reference"]["gap_upper"] for r in rows),"contact_off_min_z":min(p[2] for p in free),"rest_stationarity":True,
+        "max_reference_gap_upper":max(r["reference"]["gap_upper"] for r in rows),"contact_off_min_z":min(p[2] for p in free),"rest_stationarity":True,"displaced_rest_negative":True,
         "summary":summary,"rows":rows},sort_keys=True))
     print("CONTACT_OPTIMIZER_RECEIPT_END")
 
