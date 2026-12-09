@@ -1,0 +1,9 @@
+# R11-A: rational-frame timing DOE — public synthetic only
+
+This standalone Go-standard-library research workcell **uses** the existing R10 `sourceadapter.Admit` / `Admitted.FrameAt` implementation unchanged. It does not create a new audio engine, voice model, spatial mixer, or anatomy. The only claims are mathematical sample-clock mapping and honest HOLD/READY state authority.
+
+Input: original public R10 fixture WAV and manifest; independently compute the real WAV SHA and supply the expected source ID/version (not self-trusted). Output: machine-readable `vocal_rational_clock_sweep.v0` for each of ten frozen frame rates, including 24000/1001, 30000/1001 and 60000/1001; every rational video frame is checked and emitted with the R10 causal frame receipt. No samples are time-stretched, rounded through float seconds, or published to Actions artifacts.
+
+Test: `cd experiments/vocal-multiview/sourceadapter && GOPROXY=off go test -race -count=1 ./... && GOPROXY=off go vet ./...`. Run `go run ./cmd/mock-fixtures -out /tmp/unique-dir`, then `go run ./cmd/rational-clock-demo -manifest ... -wav ... -expected-source-id ... -expected-version mock_v1 -expected-sha256 ...`. Public CI tests both 2s post-sample and 3s start-sample sources at 10 fps choices and independently replays **all** results using Python `fractions.Fraction` and exact integer arithmetic. It also checks terminal frame rejection, forged expected identity, tampered audio and impossible rates.
+
+Native/private physical source #72 was **not run**, and this workcell cannot validate real vocal folds, bird calls, source-generated anatomy, private identity, human listening, browser pixels, or a full motion scene. Source/observer absolute chronology must remain explicit when a future private actor maps its actual source output to this contract. No merge/release/paid-private CI.
