@@ -167,8 +167,64 @@ function jacobianScreen(){
   if(rejected!==4||cases.length!==48)throw Error("Jacobian coverage");
   // A deliberately wrong sign must fail the finite difference oracle.
   const g=gradient(p),wrong=g.map(v=>mul(v,-1));
-  if(maxdiff(g,wrong)<1)throw Error("sign mutation not detected");
-  return {claim:"analytic four-free-point signed dihedral gradient; isolated differential and small-step tests only, not a coupled cloth solver or physical fit",cases,invalid_rejected:rejected,sign_mutation_detected:true};
+  const h=1e-5,fd=p.map((v,i)=>v.map((_,k)=>{
+    const lo=p.map(v=>v.slice()),hi=p.map(v=>v.slice());lo[i][k]-=h;hi[i][k]+=h;
+    return wrap(angle(hi)-angle(lo))/(2*h);
+  }));
+  if(maxdiff(g,fd)>2e-8||maxdiff(wrong,fd)<=2e-8)throw Error("sign mutation not detected by FD oracle");
+  // Two hinges share a triangle. This is a static constraint-projection
+  // experiment, not time-integrated cloth or material calibration.
+  const stripRest=[[0,0,0],[.1,0,0],[.02,.08,0],[.04,-.09,0],[.15,-.09,0]];
+  const hinges=[[0,1,2,3],[1,3,0,4]];
+  const local=(p,ids)=>ids.map(i=>p[i]);
+  const restAngles=hinges.map(ids=>angle(local(stripRest,ids)));
+  const residuals=p=>hinges.map((ids,i)=>wrap(angle(local(p,ids))-restAngles[i]));
+  function fdGradient(p){
+    const h=1e-7;
+    return p.map((v,i)=>v.map((_,k)=>{
+      const lo=p.map(v=>v.slice()),hi=p.map(v=>v.slice());
+      lo[i][k]-=h;hi[i][k]+=h;
+      return wrap(angle(hi)-angle(lo))/(2*h);
+    }));
+  }
+  function projectStrip(input,mass,method,hz,iterations,order,derivative){
+    if(!Array.isArray(mass)||mass.length!==5||!mass.every(x=>Number.isFinite(x)&&x>=0)||!mass.some(x=>x>0))throw Error("invalid strip inverse masses");
+    if(!["pbd","xpbd"].includes(method)||![30,120].includes(hz)||![2,8].includes(iterations)||!["forward","reverse"].includes(order))throw Error("invalid strip configuration");
+    const p=input.map(v=>v.slice()),alpha=.00004*hz*hz,lambda=[0,0],steps=[];
+    const effective=(ids,g)=>g.reduce((a,v,i)=>a+mass[ids[i]]*dot(v,v),0);
+    const k=hinges.map(ids=>{const w=effective(ids,derivative(local(p,ids)));return w>0?1-Math.pow(alpha/(w+alpha),1/iterations):0;});
+    for(let it=0;it<iterations;it++)for(const j of order==="forward"?[0,1]:[1,0]){
+      const ids=hinges[j],points=local(p,ids),g=derivative(points),w=effective(ids,g);
+      if(!Number.isFinite(w)||w<=0)throw Error("immovable or invalid hinge");
+      const C=wrap(angle(points)-restAngles[j]);
+      if(!Number.isFinite(C)||Math.abs(C)>=Math.PI-1e-6)throw Error("ambiguous strip residual");
+      const dl=method==="xpbd"?(-C-alpha*lambda[j])/(w+alpha):-k[j]*C/w;
+      lambda[j]+=dl;
+      ids.forEach((id,i)=>{p[id]=add(p[id],mul(g[i],mass[id]*dl));});
+      if(!p.flat().every(Number.isFinite))throw Error("nonfinite strip projection");
+      steps.push({iteration:it,hinge:j,residual_before_rad:C,delta_lambda:dl});
+    }
+    return {points:p,lambda,steps};
+  }
+  const stripCases=[];
+  for(const method of ["pbd","xpbd"])for(const hz of [30,120])for(const iterations of [2,8])for(const mass of [[1,1,1,1,1],[0,1,2,.5,1.5]])for(const order of ["forward","reverse"]){
+    const input=stripRest.map((v,i)=>add(v,[0,0,[0,0,.013,-.009,.019][i]]));
+    const a=projectStrip(input,mass,method,hz,iterations,order,gradient),b=projectStrip(input,mass,method,hz,iterations,order,fdGradient);
+    const replay=maxdiff(a.points,b.points),before=residuals(input),after=residuals(a.points);
+    const anchors=mass.every((w,i)=>w!==0||JSON.stringify(input[i])===JSON.stringify(a.points[i]));
+    const drift=mass.every(w=>w>0)?norm(sum(a.points.map((v,i)=>mul(sub(v,input[i]),1/mass[i])))):null;
+    if(replay>1e-8||!anchors||(drift!==null&&drift>1e-10)||!after.every(Number.isFinite)||a.steps.length!==2*iterations)throw Error("coupled strip oracle");
+    stripCases.push({method,hz,iterations,inverse_masses:mass,order,points_before:input,points_after:a.points,residual_before_rad:before,residual_after_rad:after,fd_replay_max_m:replay,free_mass_centroid_numerator_m:drift,steps:a.steps});
+  }
+  let stripRejected=0;
+  for(const mass of [[0,0,0,0,0],[-1,1,1,1,1],[NaN,1,1,1,1],[1,1]]){
+    try{projectStrip(stripRest,mass,"xpbd",30,2,"forward",gradient);}
+    catch(e){if(e.message!=="invalid strip inverse masses")throw e;stripRejected++;}
+  }
+  const stripRestReplay=["pbd","xpbd"].map(m=>maxdiff(stripRest,projectStrip(stripRest,[0,1,2,.5,1.5],m,30,8,"forward",gradient).points));
+  if(stripCases.length!==32||stripRejected!==4||stripRestReplay.some(x=>x>1e-12))throw Error("strip coverage/rest oracle");
+  const strip={claim:"two shared-triangle signed angular constraints; static mass-weighted projection, not time-integrated cloth or material equivalence",hinges,rest_points:stripRest,rest_angles_rad:restAngles,cases:stripCases,invalid_mass_controls:stripRejected,rest_replay_max_m:stripRestReplay};
+  return {coupled_strip:strip,claim:"analytic four-free-point signed dihedral gradient; isolated differential and small-step tests only, not a coupled cloth solver or physical fit",cases,invalid_rejected:rejected,sign_mutation_detected:true};
 }
 function cloth(){
   const cases=[];
