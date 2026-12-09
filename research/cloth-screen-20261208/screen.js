@@ -6,7 +6,8 @@ function matchedPbdStiffness(hz, iterations, w) {
   const alpha=.00001*hz*hz;
   return 1-Math.pow(alpha/(w+alpha),1/iterations);
 }
-function clothCase(method, hz, iterations, collision, floor, n=6, clockNormalized=false, matchIsolated=false) {
+function clothCase(method, hz, iterations, collision, floor, n=6, clockNormalized=false, matchIsolated=false, acceleration=[0,0,-9.81]) {
+  if(!Array.isArray(acceleration)||acceleration.length!==3||!acceleration.every(Number.isFinite))throw Error("invalid acceleration");
   const dt=1/hz, spacing=.06, z=.18, N=n*n, inv=[], p=[], v=[], rest=[], edges=[];
   for(let y=0;y<n;y++) for(let x=0;x<n;x++){
     p.push([x*spacing,y*spacing,z]); rest.push([x*spacing,y*spacing,z]); v.push([0,0,0]); inv.push(y===0&&(x===0||x===n-1)?0:1);
@@ -21,7 +22,7 @@ function clothCase(method, hz, iterations, collision, floor, n=6, clockNormalize
   const retention=clockNormalized?Math.pow(.99,60/hz):.99;
   for(let step=0;step<Math.round(.6*hz);step++){
     const prev=p.map(q=>q.slice()), lambda=edges.map(()=>0);
-    for(let i=0;i<N;i++) if(inv[i]) {v[i][2]-=9.81*dt; for(let k=0;k<3;k++)p[i][k]+=v[i][k]*dt;}
+    for(let i=0;i<N;i++) if(inv[i]) {for(let k=0;k<3;k++){v[i][k]+=acceleration[k]*dt;p[i][k]+=v[i][k]*dt;}}
     for(let it=0;it<iterations;it++){
       edges.forEach(([i,j,L],e)=>{
         const d=p[i].map((x,k)=>x-p[j][k]), len=Math.hypot(...d), w=inv[i]+inv[j];
@@ -80,7 +81,20 @@ function cloth(){
   if(matched.length!==12||matched.some(c=>fields.some(k=>!Number.isFinite(c[k]))||c.penetration_m>1e-12||c.anchor_error_m>1e-12))throw Error("matched cloth contact control failed");
   const deltas=matched.map((c,i)=>c.max_edge_strain-legacyPbd[i].max_edge_strain);
   if(!deltas.some(x=>Math.abs(x)>1e-6))throw Error("stiffness factor insensitive");
-  return {isolated_stiffness_screen:{claim:"isolated scalar residual match only; coupled grid and physical material equivalence remain unknown",calibration,invalid_rejected:invalid,matched,matched_max_strain_delta:deltas},lane:"cloth_screen",claim:"narrow synthetic flat-plane contact only; unequal stiffness semantics; not native cloth, NeDO or garment fit",design:"2 methods x 3 time steps x 2 iterations x 2 floor heights; fixed original grid; no performance ranking",cases,negative,damping_screen:{reference_hz:60,normalized,normalizedNegative,dampingRetention,matched_max_strain_delta:normalized.map((x,i)=>x.max_edge_strain-cases[i].max_edge_strain),claim:"one factor isolated; constraint stiffness and iteration effects remain confounded"}};
+  // Held-out load directions and magnitudes at a fixed clock; no retuning.
+  const loads=[{id:"reduced_gravity",a:[0,0,-4.905]},{id:"oblique_x",a:[3,0,-9.81]},{id:"oblique_y",a:[0,3,-9.81]}];
+  const heldout=[];
+  for(const method of ["pbd","xpbd"])for(const iterations of [2,8])for(const load of loads){
+    const row=clothCase(method,60,iterations,true,.03,6,true,method==="pbd",load.a);
+    const ref=method==="pbd"?matched.find(c=>c.hz===60&&c.iterations===iterations&&c.floor===.03):normalized.find(c=>c.method==="xpbd"&&c.hz===60&&c.iterations===iterations&&c.floor===.03);
+    if(!ref||fields.some(k=>!Number.isFinite(row[k]))||row.penetration_m>1e-12||row.anchor_error_m>1e-12)throw Error("heldout load oracle failed");
+    heldout.push({...row,load:load.id,acceleration_m_s2:load.a,reference_max_edge_strain:ref.max_edge_strain,strain_delta:row.max_edge_strain-ref.max_edge_strain});
+  }
+  const restControls=["pbd","xpbd"].map(method=>clothCase(method,60,8,true,.03,6,true,method==="pbd",[0,0,0]));
+  const loadNegative=clothCase("xpbd",60,2,false,.03,6,true,false,[3,0,-9.81]);
+  let badLoad=0;for(const a of [[0,0],[0,0,Infinity],null])try{clothCase("pbd",60,2,true,.03,6,true,true,a);}catch(e){if(e.message!=="invalid acceleration")throw e;badLoad++;}
+  if(heldout.length!==12||restControls.some(c=>c.max_edge_strain>1e-12||c.anchor_error_m>1e-12||c.penetration_m>1e-12||Math.abs(c.center_z_m-.18)>1e-12)||loadNegative.penetration_m<=.001||badLoad!==3||!heldout.some(c=>Math.abs(c.strain_delta)>1e-6))throw Error("heldout load negative/rest control failed");
+  return {heldout_load_screen:{claim:"fixed calibrated scalar residual, held-out static synthetic acceleration; no bending, physical equivalence or native fit",cases:heldout,restControls,loadNegative,invalid_rejected:badLoad},isolated_stiffness_screen:{claim:"isolated scalar residual match only; coupled grid and physical material equivalence remain unknown",calibration,invalid_rejected:invalid,matched,matched_max_strain_delta:deltas},lane:"cloth_screen",claim:"narrow synthetic flat-plane contact only; unequal stiffness semantics; not native cloth, NeDO or garment fit",design:"2 methods x 3 time steps x 2 iterations x 2 floor heights; fixed original grid; no performance ranking",cases,negative,damping_screen:{reference_hz:60,normalized,normalizedNegative,dampingRetention,matched_max_strain_delta:normalized.map((x,i)=>x.max_edge_strain-cases[i].max_edge_strain),claim:"one factor isolated; constraint stiffness and iteration effects remain confounded"}};
 }
 function geometry(){
   const tri=[[-1,-1,0],[1,-1,0],[0,1,0]], sq=(a,b)=>a.reduce((s,x,k)=>s+(x-b[k])**2,0);
