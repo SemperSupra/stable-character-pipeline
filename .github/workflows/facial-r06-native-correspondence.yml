@@ -1,0 +1,128 @@
+name: R06 actual original native PNG to H264 temporal correspondence
+on:
+  pull_request:
+    paths:
+      - "qualification/facial_r06_native_correspondence/**"
+      - ".github/workflows/facial-r06-native-correspondence.yml"
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: facial-r06-native-correspondence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  python-native-observer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          repository: ${{ github.repository }}
+          run-id: 48316313753
+          github-token: ${{ github.token }}
+          name: r06-original-actor-lumen
+          path: ${{ runner.temp }}/r06-native/lumen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          repository: ${{ github.repository }}
+          run-id: 48316313753
+          github-token: ${{ github.token }}
+          name: r06-original-actor-morrow
+          path: ${{ runner.temp }}/r06-native/morrow
+      - name: Public source and runtime bounds
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 --version
+          ffmpeg -version | head -1
+          sha256sum qualification/facial_r06_native_correspondence/observe_native.py
+      - name: Actual original native frame correspondence (no retuned thresholds)
+        run: |
+          set -euo pipefail
+          python3 qualification/facial_r06_native_correspondence/observe_native.py --root "$RUNNER_TEMP/r06-native" --out "$RUNNER_TEMP/r06-native-timeline-python.json"
+          python3 -m json.tool "$RUNNER_TEMP/r06-native-timeline-python.json" > /dev/null
+      - name: Byte-level MP4/PNG source mutation rejection
+        env:
+          AUDITOR: qualification/facial_r06_native_correspondence/observe_native.py
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os,shutil,subprocess,tempfile
+          from pathlib import Path
+          original=Path(os.environ["RUNNER_TEMP"])/"r06-native"
+          with tempfile.TemporaryDirectory(prefix="r06-archive-negative-") as tmp:
+              replica=Path(tmp)/"source"
+              for actor in ("lumen","morrow"): shutil.copytree(original/actor,replica/actor)
+              video=replica/"lumen"/"r06_lumen_animation.mp4"
+              pristine=video.read_bytes()
+              corrupt=bytearray(pristine);corrupt[-10]^=1;video.write_bytes(corrupt)
+              command=["python3",os.environ["AUDITOR"],"--root",str(replica)]
+              assert subprocess.run(command,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode!=0,"CORRUPTED_MOVIE_ADMITTED"
+              video.write_bytes(pristine)
+              a=replica/"lumen"/"frames"/"frame_012.png"
+              b=replica/"lumen"/"frames"/"frame_036.png"
+              x,y=a.read_bytes(),b.read_bytes();a.write_bytes(y);b.write_bytes(x)
+              assert subprocess.run(command,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode!=0,"SWAPPED_SOURCE_PNGS_ADMITTED"
+              print("R06_PYTHON_ACTUAL_SOURCE_CUSTODY_MUTANTS_REJECTED")
+          PY
+  go-independent-native-observer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.23.2'
+          cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          repository: ${{ github.repository }}
+          run-id: 48316313753
+          github-token: ${{ github.token }}
+          name: r06-original-actor-lumen
+          path: ${{ runner.temp }}/r06-native/lumen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          repository: ${{ github.repository }}
+          run-id: 48316313753
+          github-token: ${{ github.token }}
+          name: r06-original-actor-morrow
+          path: ${{ runner.temp }}/r06-native/morrow
+      - name: Independent Go original media/provenance observer
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          go version
+          ffmpeg -version | head -1
+          sha256sum qualification/facial_r06_native_correspondence/observe_independent.go
+          go vet qualification/facial_r06_native_correspondence/observe_independent.go
+          go run qualification/facial_r06_native_correspondence/observe_independent.go -root "$RUNNER_TEMP/r06-native"
+      - name: Independent mutated movie and source rejection
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os,shutil,subprocess,tempfile
+          from pathlib import Path
+          original=Path(os.environ["RUNNER_TEMP"])/"r06-native"
+          with tempfile.TemporaryDirectory(prefix="r06-go-negative-") as tmp:
+              replica=Path(tmp)/"source"
+              for actor in ("lumen","morrow"): shutil.copytree(original/actor,replica/actor)
+              c=["go","run","qualification/facial_r06_native_correspondence/observe_independent.go","-root",str(replica)]
+              movie=replica/"morrow"/"r06_morrow_animation.mp4"
+              clean=movie.read_bytes()
+              broken=bytearray(clean);broken[-10]^=1;movie.write_bytes(broken)
+              assert subprocess.run(c,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60).returncode!=0,"CORRUPT_MOVIE_ADMITTED"
+              movie.write_bytes(clean)
+              p=replica/"morrow"/"frames"/"frame_012.png"
+              q=replica/"morrow"/"frames"/"frame_036.png"
+              a,b=p.read_bytes(),q.read_bytes();p.write_bytes(b);q.write_bytes(a)
+              assert subprocess.run(c,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60).returncode!=0,"SOURCE_SWAP_ADMITTED"
+              print("R06_GO_ACTUAL_SOURCE_CUSTODY_MUTANTS_REJECTED")
+          PY
