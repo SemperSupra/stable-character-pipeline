@@ -59,3 +59,18 @@ jobs:
           set -euo pipefail
           sha256sum research/cloth-screen-20261208/impact_clock.py
           python3 research/cloth-screen-20261208/impact_clock.py
+- name: Independent near-tangent impact classification witness
+        if: matrix.lane == 'cloth'
+        run: |
+          set -euo pipefail
+          sha256sum research/cloth-screen-20261208/impact_clock.py
+          sha256sum research/cloth-screen-20261208/impact_grazing_screen.py
+          python3 research/cloth-screen-20261208/impact_grazing_screen.py > receipts/impact-grazing.json
+          python3 -m json.tool receipts/impact-grazing.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: matrix.lane == 'cloth'
+        with:
+          name: impact-grazing-observer
+          path: receipts/impact-grazing.json
+          if-no-files-found: error
+          retention-days: 3
