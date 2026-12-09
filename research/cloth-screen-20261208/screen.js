@@ -224,7 +224,81 @@ function jacobianScreen(){
   const stripRestReplay=["pbd","xpbd"].map(m=>maxdiff(stripRest,projectStrip(stripRest,[0,1,2,.5,1.5],m,30,8,"forward",gradient).points));
   if(stripCases.length!==32||stripRejected!==4||stripRestReplay.some(x=>x>1e-12))throw Error("strip coverage/rest oracle");
   const strip={claim:"two shared-triangle signed angular constraints; static mass-weighted projection, not time-integrated cloth or material equivalence",hinges,rest_points:stripRest,rest_angles_rad:restAngles,cases:stripCases,invalid_mass_controls:stripRejected,rest_replay_max_m:stripRestReplay};
-  return {coupled_strip:strip,claim:"analytic four-free-point signed dihedral gradient; isolated differential and small-step tests only, not a coupled cloth solver or physical fit",cases,invalid_rejected:rejected,sign_mutation_detected:true};
+  // Frozen held-out geometry: nonplanar rest, asymmetric lengths,
+  // unequal inertial weights and perturbation in all three axes.
+  // Structural edge projections are crossed with angular projection.
+  const heldRest=[[0,0,0],[.13,.012,.008],[.027,.073,.018],[.062,-.105,-.014],[.174,-.087,.026]];
+  const heldInput=heldRest.map((p,i)=>add(p,[[0,0,0],[.003,-.002,.005],[-.006,.004,.014],[.008,-.007,-.009],[-.004,.011,.021]][i]));
+  const structural=[[0,1],[0,2],[1,2],[0,3],[1,3],[1,4],[3,4]];
+  function heldSolve(input,mass,method,hz,iterations,order,coupled,numeric){
+    const p=input.map(v=>v.slice()),constraints=[
+      ...hinges.map(ids=>({ids,kind:"angle",target:angle(local(heldRest,ids)),compliance:.00004})),
+      ...(coupled?structural.map(ids=>({ids,kind:"length",target:norm(sub(heldRest[ids[0]],heldRest[ids[1]])),compliance:.00001})):[])
+    ];
+    const value=(c,points)=>c.kind==="angle"?angle(points):norm(sub(points[0],points[1]));
+    function deriv(c,points){
+      if(numeric){
+        const h=1e-7;
+        return points.map((v,i)=>v.map((_,k)=>{
+          const lo=points.map(v=>v.slice()),hi=points.map(v=>v.slice());
+          lo[i][k]-=h;hi[i][k]+=h;
+          const d=value(c,hi)-value(c,lo);
+          return (c.kind==="angle"?wrap(d):d)/(2*h);
+        }));
+      }
+      if(c.kind==="angle")return gradient(points);
+      const d=sub(points[0],points[1]),L=norm(d);
+      if(L<1e-10)throw Error("degenerate heldout length");
+      return [mul(d,1/L),mul(d,-1/L)];
+    }
+    const get=(c)=>{
+      const points=local(p,c.ids),g=deriv(c,points),w=g.reduce((a,v,i)=>a+mass[c.ids[i]]*dot(v,v),0);
+      if(!Number.isFinite(w)||w<=0)throw Error("invalid heldout effective mass");
+      return {points,g,w};
+    };
+    const alpha=constraints.map(c=>c.compliance*hz*hz);
+    const k=constraints.map((c,j)=>1-Math.pow(alpha[j]/(get(c).w+alpha[j]),1/iterations));
+    const lambda=constraints.map(()=>0);
+    const sequence=constraints.map((_,j)=>j);
+    if(order==="reverse")sequence.reverse();
+    for(let it=0;it<iterations;it++)for(const j of sequence){
+      const c=constraints[j],{points,g,w}=get(c),delta=value(c,points)-c.target;
+      const C=c.kind==="angle"?wrap(delta):delta;
+      if(!Number.isFinite(C)||(c.kind==="angle"&&Math.abs(C)>=Math.PI-1e-6))throw Error("invalid heldout residual");
+      const dl=method==="xpbd"?(-C-alpha[j]*lambda[j])/(w+alpha[j]):-k[j]*C/w;
+      lambda[j]+=dl;
+      c.ids.forEach((id,i)=>p[id]=add(p[id],mul(g[i],mass[id]*dl)));
+    }
+    if(!p.flat().every(Number.isFinite))throw Error("nonfinite heldout projection");
+    return p;
+  }
+  const metrics=p=>({
+    angle_rad:hinges.map(ids=>wrap(angle(local(p,ids))-angle(local(heldRest,ids)))),
+    edge_relative:structural.map(([a,b])=>norm(sub(p[a],p[b]))/norm(sub(heldRest[a],heldRest[b]))-1)
+  });
+  const heldCases=[];
+  for(const method of ["pbd","xpbd"])for(const hz of [30,120])for(const iterations of [2,8])for(const mass of [[1,.7,2,.5,1.3],[0,1,2,.5,1.5]])for(const order of ["forward","reverse"])for(const coupled of [false,true]){
+    const a=heldSolve(heldInput,mass,method,hz,iterations,order,coupled,false);
+    const b=heldSolve(heldInput,mass,method,hz,iterations,order,coupled,true);
+    const replay=maxdiff(a,b),before=metrics(heldInput),after=metrics(a);
+    const anchors=mass.every((w,i)=>w!==0||JSON.stringify(heldInput[i])===JSON.stringify(a[i]));
+    const drift=mass.every(w=>w>0)?norm(sum(a.map((v,i)=>mul(sub(v,heldInput[i]),1/mass[i])))):null;
+    if(replay>1e-8||!anchors||(drift!==null&&drift>1e-10)||!Object.values(after).flat().every(Number.isFinite))throw Error("heldout coupled oracle");
+    heldCases.push({method,hz,iterations,inverse_masses:mass,order,coupled,points_after:a,before,after,fd_replay_max_m:replay,free_mass_centroid_numerator_m:drift});
+  }
+  const heldRestReplay=["pbd","xpbd"].map(m=>maxdiff(heldRest,heldSolve(heldRest,[0,1,2,.5,1.5],m,30,8,"forward",true,false)));
+  const paired=heldCases.filter(c=>!c.coupled).map(c=>{
+    const d=heldCases.find(x=>x.coupled&&x.method===c.method&&x.hz===c.hz&&x.iterations===c.iterations&&x.order===c.order&&JSON.stringify(x.inverse_masses)===JSON.stringify(c.inverse_masses));
+    if(!d)throw Error("missing paired heldout treatment");
+    return {method:c.method,hz:c.hz,iterations:c.iterations,order:c.order,inverse_masses:c.inverse_masses,angular_delta_rad:Math.hypot(...d.after.angle_rad)-Math.hypot(...c.after.angle_rad),edge_delta:Math.hypot(...d.after.edge_relative)-Math.hypot(...c.after.edge_relative),point_delta_m:maxdiff(c.points_after,d.points_after)};
+  });
+  if(heldCases.length!==64||paired.length!==32||heldRestReplay.some(x=>x>1e-12)||!paired.some(x=>x.point_delta_m>1e-5))throw Error("heldout rest/ablation coverage");
+  let degenerateRejected=false;
+  try{const invalid=heldRest.map(v=>v.slice());invalid[1]=invalid[0].slice();heldSolve(invalid,[0,1,2,.5,1.5],"xpbd",30,2,"forward",true,false);}
+  catch(e){if(!/degenerate/.test(e.message))throw e;degenerateRejected=true;}
+  if(!degenerateRejected)throw Error("degenerate heldout mutant accepted");
+  const heldout={claim:"static angular/structural coupling on frozen nonplanar synthetic geometry; no time integration or material calibration",rest_points:heldRest,points_before:heldInput,hinges,structural_edges:structural,cases:heldCases,paired,rest_replay_max_m:heldRestReplay,degenerate_rejected:degenerateRejected};
+  return {heldout_coupling:heldout,coupled_strip:strip,claim:"analytic four-free-point signed dihedral gradient; isolated differential and small-step tests only, not a coupled cloth solver or physical fit",cases,invalid_rejected:rejected,sign_mutation_detected:true};
 }
 function cloth(){
   const cases=[];
