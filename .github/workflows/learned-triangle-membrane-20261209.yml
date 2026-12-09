@@ -29,3 +29,10 @@ jobs:
           python3 --version
           sha256sum research/learned-triangle-membrane-20261209/screen.py
           python3 research/learned-triangle-membrane-20261209/screen.py "$SEED"
+      - name: Matched frozen versus local transfer and certified polynomial PCG
+        env:
+          SEED: ${{ matrix.seed }}
+        run: |
+          set -euo pipefail
+          sha256sum research/learned-triangle-membrane-20261209/transfer_preconditioner.py
+          python3 research/learned-triangle-membrane-20261209/transfer_preconditioner.py "$SEED"
