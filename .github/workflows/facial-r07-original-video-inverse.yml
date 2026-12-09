@@ -1,0 +1,133 @@
+name: R07 actual R06 video-only inverse and independently withheld pose-curve scorer
+on:
+  pull_request:
+    paths:
+      - "qualification/facial_r07_video_inverse/**"
+      - ".github/workflows/facial-r07-original-video-inverse.yml"
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: facial-r07-inverse-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-original-video-only-stager:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r06-original-actor-lumen
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 48316313753
+          github-token: ${{ github.token }}
+          path: original-source-lumen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r06-original-actor-morrow
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 48316313753
+          github-token: ${{ github.token }}
+          path: original-source-morrow
+      - name: Admit exact original-public H264 videos and strip source-native truth
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p staged-lumen staged-morrow
+          echo '6320f657bc528fc384a271dec819a96d731717ff8da4a41d98608b5df7e33817  original-source-lumen/r06_lumen_animation.mp4' | sha256sum -c -
+          echo 'af5f062f33702e7d0f4b1cac33c3408d9cfdb571d9dbb3ef2b650c53362064af  original-source-morrow/r06_morrow_animation.mp4' | sha256sum -c -
+          test "$(stat -c %s original-source-lumen/r06_lumen_animation.mp4)" -eq 6392
+          test "$(stat -c %s original-source-morrow/r06_morrow_animation.mp4)" -eq 6648
+          cp original-source-lumen/r06_lumen_animation.mp4 staged-lumen/lumen.mp4
+          cp original-source-morrow/r06_morrow_animation.mp4 staged-morrow/morrow.mp4
+          test "$(find staged-lumen -type f | wc -l)" -eq 1
+          test "$(find staged-morrow -type f | wc -l)" -eq 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r07-video-only-lumen
+          path: staged-lumen/
+          retention-days: 2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r07-video-only-morrow
+          path: staged-morrow/
+          retention-days: 2
+  source-blind-rgb-observer:
+    needs: source-original-video-only-stager
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        actor: [lumen, morrow]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r07-video-only-${{ matrix.actor }}
+          path: admitted-video-only
+      - name: Source-blind real H264 RGB dependency
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Adversarial actual video controls and new image-only observations
+        shell: bash
+        run: |
+          set -euo pipefail
+          export R07_ORIGINAL_VIDEO="$GITHUB_WORKSPACE/admitted-video-only/${{ matrix.actor }}.mp4"
+          (cd qualification/facial_r07_video_inverse && python3 -m unittest -v test_observe.py)
+          python3 qualification/facial_r07_video_inverse/observe_video.py --video "$R07_ORIGINAL_VIDEO" --out "$RUNNER_TEMP/r07_${{ matrix.actor }}_observations.json"
+          sha256sum "$RUNNER_TEMP/r07_${{ matrix.actor }}_observations.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r07-observation-${{ matrix.actor }}
+          path: ${{ runner.temp }}/r07_${{ matrix.actor }}_observations.json
+          retention-days: 2
+  independent-hidden-source-scorer:
+    needs: source-blind-rgb-observer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r06-original-actor-lumen
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 48316313753
+          github-token: ${{ github.token }}
+          path: hidden-lumen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r06-original-actor-morrow
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 48316313753
+          github-token: ${{ github.token }}
+          path: hidden-morrow
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r07-observation-lumen
+          path: observed-lumen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r07-observation-morrow
+          path: observed-morrow
+      - name: Independently score source-blind full pixel timelines against withheld source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/r07-score"
+          cp hidden-lumen/r06_lumen_animation.mp4 "$RUNNER_TEMP/r07-score/lumen.mp4"
+          cp hidden-morrow/r06_morrow_animation.mp4 "$RUNNER_TEMP/r07-score/morrow.mp4"
+          cp hidden-lumen/r06_native_manifest.json "$RUNNER_TEMP/r07-score/lumen_manifest.json"
+          cp hidden-morrow/r06_native_manifest.json "$RUNNER_TEMP/r07-score/morrow_manifest.json"
+          cp observed-lumen/r07_lumen_observations.json "$RUNNER_TEMP/r07-score/lumen_observations.json"
+          cp observed-morrow/r07_morrow_observations.json "$RUNNER_TEMP/r07-score/morrow_observations.json"
+          python3 qualification/facial_r07_video_inverse/score_hidden.py --root "$RUNNER_TEMP/r07-score" --out "$RUNNER_TEMP/r07-independently-scored.json"
+          sha256sum "$RUNNER_TEMP/r07-independently-scored.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r07-independent-video-vs-hidden-source-critic
+          path: ${{ runner.temp }}/r07-independently-scored.json
+          retention-days: 2
