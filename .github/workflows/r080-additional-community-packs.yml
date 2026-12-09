@@ -2,7 +2,7 @@ name: R080 additional community pack census
 on:
   pull_request:
     paths:
-      - 'research/r080-community-assets/extended_census.py'
+      - 'research/r080-community-assets/extended_*'
       - '.github/workflows/r080-additional-community-packs.yml'
 permissions:
   contents: read
@@ -28,4 +28,4 @@ jobs:
           cd research/r080-community-assets
           sha256sum audit.py extended_census.py
           if [ "$LANE" = controls ]; then python3 -m unittest -v test_audit; fi
-          python3 extended_census.py "$LANE"
+          if [ "$LANE" = controls ]; then python3 extended_census.py controls; else python3 extended_census.py "replay:$LANE"; fi
