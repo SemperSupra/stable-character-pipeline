@@ -30,6 +30,8 @@ func originalPacket(actor string)map[string]any{
  "source_original_qualified_run":sourceRun,"source_observer_pinned_pr":sourcePR,
  "source_camera_calibration":"EXACT_ORIGINAL_R06_FRONT_VIEW_24FPS",
  "mutation_ever_used_original_rig_or_manifest":false,
+ "policy":"UNKNOWN_OUTSIDE_ADMITTED_CAMERA_AND_COLOR_PROFILE",
+ "no_anatomy_or_real_behavior_claim":true,
  "modes":rows,
  "observer_unsupported_acceptances":[]string{"horizontal_mirror","camera_shift_right_12"},
  }
@@ -67,6 +69,8 @@ func TestForgedRightsCameraClockModelAndVideoCASHold(t *testing.T){
   "forged-media-kind":func(x map[string]any){x["source_kind"]="PRIVATE_VIDEO"},
   "wrong-verified-camera":func(x map[string]any){x["source_camera_calibration"]="AUTO_DETECTED"},
   "data-leak":func(x map[string]any){x["mutation_ever_used_original_rig_or_manifest"]=true},
+  "profile-hold-erasure":func(x map[string]any){x["policy"]="CERTIFIED_ANY_CAMERA"},
+  "biology-hold-erasure":func(x map[string]any){x["no_anatomy_or_real_behavior_claim"]=false},
   "null-admission":func(x map[string]any){x["modes"].([]any)[0].(map[string]any)["source_camera_profile_admitted"]=nil},
   "mirrored-spoof-original-profile":func(x map[string]any){x["modes"].([]any)[1].(map[string]any)["source_camera_profile_admitted"]=true},
   "mode-data-source-forgery":func(x map[string]any){x["modes"].([]any)[2].(map[string]any)["retained_source_h264_sha256"]=strings.Repeat("d",64)},
