@@ -24,6 +24,10 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.11'
+          cache: false
       - name: Native stable-file unit tests and original source-clock CLI
         shell: bash
         working-directory: experiments/vocal-multiview/sourceadapter
