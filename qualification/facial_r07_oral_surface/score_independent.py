@@ -96,9 +96,11 @@ def main():
   a0=[row[key] for row in docs["lumen"]["rows"]]
   a1=[row[key] for row in docs["morrow"]["rows"]]
   if max(abs(x-y) for x,y in zip(a0,a1))>1e-9:raise ValueError("MORPHOLOGY_SPECIFIC_CONTROL_RETUNING")
+ sampled_intersection_red=any(v["sampled_mesh_intersection_diagnostic"]=="SAMPLED_SURFACES_CROSS" for v in scored.values())
  result={
   "schema":"scp.r07.independent_native_oral_surface_critic.v0",
-  "status":"PASS_NARROW_ACTUAL_NATIVE_MECHANICAL_GEOMETRY_ANATOMY_HOLD",
+  "status":"NATIVE_READBACK_VERIFIED_WITH_SAMPLED_GEOMETRY_HARD_RED" if sampled_intersection_red else "NATIVE_READBACK_VERIFIED_ANATOMY_HOLD",
+  "sampled_geometry_verdict":"HARD_RED_LIP_SURFACE_TRIANGLE_INTERSECTIONS" if sampled_intersection_red else "UNKNOWN_INTERFRAME_AND_PHYSICAL_VALIDITY",
   "source_public_run":48316313753,
   "rights":"ORIGINAL_SELF_AUTHORED_PUBLIC_SYNTHETIC",
   "actor_source_readback_sha256":{actor:hashlib.sha256((a.root/(actor+"_native_oral.json")).read_bytes()).hexdigest() for actor in ACTORS},
