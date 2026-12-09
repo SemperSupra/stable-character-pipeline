@@ -29,3 +29,10 @@ jobs:
           python3 --version
           sha256sum research/nonlinear-contact-temporal-20261209/screen.py
           python3 research/nonlinear-contact-temporal-20261209/screen.py "$LANE"
+      - name: Frozen local contact release selector holdout
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          sha256sum research/nonlinear-contact-temporal-20261209/local_release.py
+          python3 research/nonlinear-contact-temporal-20261209/local_release.py "$LANE"
