@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { Aaron } from '@freesewing/aaron'
 import { pluginTheme } from '@freesewing/plugin-theme'
 import { readFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 const req=(ok,msg)=>{if(!ok)throw Error(msg)}
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
 const base={biceps:330,chest:1000,hips:980,hpsToWaistBack:470,hpsToBust:255,waistToArmpit:235,neck:390,shoulderSlope:15,shoulderToShoulder:440,waistToHips:175}
@@ -111,6 +112,8 @@ function draft(scale,chest,sa){
   }
   return {scale,chest,sa,parts:out}
 }
+export { req, hash, base, dist, pxy, signedArea, integralArea, flatten, extract, triangulate }
+function main(){
 let rows=[]
 for(const scale of [.9,1,1.1])for(const chest of [.96,1.04])for(const sa of [0,10])rows.push(draft(scale,chest,sa))
 const pairs=[]
@@ -127,3 +130,6 @@ const lock=readFileSync(new URL('./package-lock.json',import.meta.url),'utf8')
 console.log('RECEIPT_BEGIN')
 console.log(JSON.stringify({scope:'native half-pattern seam contours and independent planar triangulation; not cutline reconstruction, sewing or physical fit',cases:rows.length,panel_count:rows.length*4,negative_controls:negative,pairs,rows,lock_sha256:createHash('sha256').update(lock).digest('hex')}))
 console.log('RECEIPT_END')
+
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()
