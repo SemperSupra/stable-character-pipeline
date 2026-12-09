@@ -304,7 +304,128 @@ def orbit_doe():
         phase_controls=controls,rows=rows,physical_contact_accepted=False),sort_keys=True,allow_nan=False))
     print('ORBIT_CERTIFICATE_END')
 
+def crossing_certificate(q,v,w,h,eq):
+    """Exact rational signs for the midpoint position numerator.
+    For constant applied acceleration the equilibrium shifts to eq; this
+    branch admits only eq>0. Not a continuous physical trajectory oracle.
+    Exact rational input defines the model, not uncertain measured values.
+    """
+    from fractions import Fraction as F
+    if not all(isinstance(z,F) for z in (q,v,w,h,eq)):
+        raise ValueError('exact rational input required')
+    if q<0 or w<=0 or h<=0 or eq<=0:
+        raise ValueError('outside admitted equilibrium/state')
+    A=(2*eq-q)*w*w/4
+    def p(t):return q+v*t+A*t*t
+    def slope(t):return v+2*A*t
+    if q==0 and v<0:
+        return 'INITIAL_IMPACT',F(0),F(0)
+    # Determine the only descending portion of the quadratic on [0,h].
+    left,right=F(0),h
+    if A>0:
+        if v>=0:return 'CLEAR',None,None
+        right=min(h,-v/(2*A))
+    elif A<0:
+        left=max(F(0),-v/(2*A))
+        if left>=h:return 'CLEAR',None,None
+    elif v>=0:return 'CLEAR',None,None
+    if p(right)>0:return 'CLEAR',None,None
+    if p(right)==0:
+        if slope(right)==0:return 'TANGENT',None,None
+        assert slope(right)<0
+        return 'IMPACT',right,right
+    assert p(left)>0 and p(right)<0
+    for _ in range(96):
+        mid=(left+right)/2
+        y=p(mid)
+        if y==0:return 'IMPACT',mid,mid
+        if y>0:left=mid
+        else:right=mid
+    assert p(left)>0>p(right) and slope(right)<=0
+    return 'IMPACT',left,right
+
+
+def crossing_doe():
+    from fractions import Fraction as F
+    rows=[]
+    def record(label,q,v,w,h,eq,want,known=None):
+        state,lo,hi=crossing_certificate(q,v,w,h,eq)
+        assert state==want,(label,state,want)
+        A=(2*eq-q)*w*w/4
+        def p(t):return q+v*t+A*t*t
+        if lo is not None:
+            assert 0<=lo<=hi<=h and p(lo)>=0>=p(hi)
+            assert hi-lo<=h/F(2**96)
+            if known is not None:assert lo<=known<=hi
+        # The independent oracle uses the quadratic discriminant and both
+        # algebraic roots in Decimal, rather than a monotonic interval search.
+        with localcontext() as ctx:
+            ctx.prec=100
+            d=lambda x:D(x.numerator)/D(x.denominator)
+            a,b,c=d(A),d(v),d(q)
+            disc=v*v-4*A*q
+            roots=[]
+            if A==0 and v:roots=[-c/b]
+            elif A and disc>0:
+                sqrt=d(disc).sqrt()
+                roots=[(-b-sqrt)/(2*a),(-b+sqrt)/(2*a)]
+            if state=='INITIAL_IMPACT':assert q==0 and v<0
+            elif state=='IMPACT':
+                valid=[r for r in roots if b+2*a*r<0 and r>=0 and r<=d(h)+D('1e-95')]
+                assert valid,(label,roots)
+                r=min(valid)
+                assert d(lo)-D('1e-90')<=r<=d(hi)+D('1e-90'),(label,r,lo,hi)
+            elif state=='TANGENT':assert disc==0
+        # Only the unforced reference equilibrium is comparable to old code.
+        legacy=None
+        if eq==F(3,50):
+            old=target.midpoint_hit(float(q),float(v),float(w),float(h))
+            legacy=old
+        rows.append(dict(label=label,q=str(q),v=str(v),w=str(w),h=str(h),equilibrium=str(eq),
+            classification=state,lo=str(lo) if lo is not None else None,hi=str(hi) if hi is not None else None,
+            bracket_width_s=float(hi-lo) if lo is not None else None,legacy_event_s=legacy,
+            legacy_compared=eq==F(3,50)))
+    for eq in (F(3,50),F(1,40),F(1,10)):
+        for w in (F(8),F(24),F(36)):
+            for hz in (90,360,1440):
+                h=1/F(hz);t0=h/2
+                # Construct exact tangent q=A*t0^2. A nonzero rational
+                # perturbation of v distinguishes arbitrarily shallow roots.
+                z=w*w*t0*t0/4
+                q=2*eq*z/(1+z);A=(2*eq-q)*w*w/4;v=-2*A*t0
+                record('tangent',q,v,w,h,eq,'TANGENT')
+                for eps in (F(1,10**12),F(1,10**20)):
+                    record('shallow_transverse',q,v-eps,w,h,eq,'IMPACT')
+                    record('shallow_clear',q,v+eps,w,h,eq,'CLEAR')
+                # Exact right endpoint, exact initial boundary and early root.
+                for t,label in ((h,'right_endpoint'),(h/F(10**12),'early_transverse')):
+                    q=eq*w*w*t*t/4
+                    A=(2*eq-q)*w*w/4
+                    vel=-q/t-A*t
+                    # Choose q above A*t^2 so the root is descending.
+                    q=eq*w*w*t*t
+                    A=(2*eq-q)*w*w/4;vel=-q/t-A*t
+                    record(label,q,vel,w,h,eq,'IMPACT',t)
+                record('initial_inward',F(0),-F(1,100),w,h,eq,'INITIAL_IMPACT',F(0))
+                record('initial_rest',F(0),F(0),w,h,eq,'CLEAR')
+                record('initial_outward',F(0),F(1,100),w,h,eq,'CLEAR')
+    # Concave and linear polynomial branches; no early endpoint heuristic.
+    record('linear',F(3,25),-F(24),F(24),F(1,100),F(3,50),'IMPACT',F(1,200))
+    record('concave',F(1,5),-F(30),F(24),F(1,100),F(3,50),'IMPACT')
+    rejected=0
+    for bad in ((F(-1),F(0),F(1),F(1),F(1)),(F(0),F(0),F(0),F(1),F(1)),
+                (F(0),F(0),F(1),F(0),F(1)),(F(0),F(0),F(1),F(1),F(0)),(0.,F(0),F(1),F(1),F(1))):
+        try:crossing_certificate(*bad)
+        except ValueError:rejected+=1
+    assert rejected==5 and len(rows)==272
+    print('CROSSING_CERTIFICATE_BEGIN')
+    print(json.dumps(dict(scope='exact-input rational midpoint numerator first-crossing certificate; constant force represented by positive shifted equilibrium; no physical continuous-time or uncertain input claim',
+        cases=len(rows),invalid_controls=rejected,rows=rows,physical_contact_accepted=False),sort_keys=True,allow_nan=False))
+    print('CROSSING_CERTIFICATE_END')
+
+
 if __name__=='__main__':
     main()
     orbit_doe()
+    crossing_doe()
 
