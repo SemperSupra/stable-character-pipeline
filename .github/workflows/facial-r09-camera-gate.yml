@@ -1,0 +1,116 @@
+name: R09 strict original camera source admission and independent R08 visual OOD policy audit
+on:
+  pull_request:
+    paths:
+      - "qualification/facial_r09_camera_gate/**"
+      - ".github/workflows/facial-r09-camera-gate.yml"
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: facial-r09-camera-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  exact-source-camera-go-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        actor: [lumen, morrow]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.23.2'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r08-camera-challenge-${{ matrix.actor }}
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 48345148953
+          github-token: ${{ github.token }}
+          path: source-original-challenge
+      - name: Strict policy producer hostile tests and original-only camera source gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd qualification/facial_r09_camera_gate && go test -race -count=1 ./... && go vet ./...)
+          (cd qualification/facial_r09_camera_gate && go run . -in "$GITHUB_WORKSPACE/source-original-challenge/r08_${{ matrix.actor }}_challenge.json" -out "$RUNNER_TEMP/r09_${{ matrix.actor }}_gate.json")
+          sha256sum "$RUNNER_TEMP/r09_${{ matrix.actor }}_gate.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r09-exact-camera-gate-${{ matrix.actor }}
+          path: ${{ runner.temp }}/r09_${{ matrix.actor }}_gate.json
+          retention-days: 2
+  independent-exact-media-source-and-gate-critic:
+    needs: exact-source-camera-go-gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: '46b952decfd0fb1de71f95533aed628e59eff198'
+          path: pinned-r08-independent
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r06-original-actor-lumen
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 48316313753
+          github-token: ${{ github.token }}
+          path: original-lumen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r06-original-actor-morrow
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 48316313753
+          github-token: ${{ github.token }}
+          path: original-morrow
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r08-camera-challenge-lumen
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 48345148953
+          github-token: ${{ github.token }}
+          path: challenge-lumen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r08-camera-challenge-morrow
+          repository: SemperSupra/stable-character-pipeline
+          run-id: 48345148953
+          github-token: ${{ github.token }}
+          path: challenge-morrow
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r09-exact-camera-gate-lumen
+          path: admission-lumen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r09-exact-camera-gate-morrow
+          path: admission-morrow
+      - name: Exact source H264 pixel transform recreation without producer Go
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          mkdir -p "$RUNNER_TEMP/r09-original"
+          cp original-lumen/r06_lumen_animation.mp4 "$RUNNER_TEMP/r09-original/lumen.mp4"
+          cp original-morrow/r06_morrow_animation.mp4 "$RUNNER_TEMP/r09-original/morrow.mp4"
+          cp challenge-lumen/r08_lumen_challenge.json "$RUNNER_TEMP/r09-original/lumen_challenge.json"
+          cp challenge-morrow/r08_morrow_challenge.json "$RUNNER_TEMP/r09-original/morrow_challenge.json"
+          cp admission-lumen/r09_lumen_gate.json "$RUNNER_TEMP/r09-original/lumen_gate.json"
+          cp admission-morrow/r09_morrow_gate.json "$RUNNER_TEMP/r09-original/morrow_gate.json"
+          python3 pinned-r08-independent/qualification/facial_r08_visual_adversary/score_independent.py --root "$RUNNER_TEMP/r09-original" --out "$RUNNER_TEMP/r09-original-media-source-critic.json"
+          python3 qualification/facial_r09_camera_gate/audit_independent.py --root "$RUNNER_TEMP/r09-original" --original-independent "$RUNNER_TEMP/r09-original-media-source-critic.json" --out "$RUNNER_TEMP/r09-independent-camera-admission.json"
+          sha256sum "$RUNNER_TEMP/r09-original-media-source-critic.json" "$RUNNER_TEMP/r09-independent-camera-admission.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r09-independent-original-camera-admission-critic
+          path: ${{ runner.temp }}/r09-independent-camera-admission.json
+          retention-days: 2
