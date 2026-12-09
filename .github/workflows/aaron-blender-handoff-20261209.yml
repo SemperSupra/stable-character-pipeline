@@ -1,4 +1,4 @@
-name: Native Aaron source-to-Blender shell handoff
+name: Native Aaron strain localization and staged assembly
 on:
   pull_request:
     paths:
@@ -10,6 +10,11 @@ jobs:
   draft-native:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        support: [point, distributed]
+    name: ${{ matrix.support }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -49,7 +54,7 @@ jobs:
             timeout 120s sudo apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -y -qq install --no-install-recommends libglu1-mesa=9.0.2-1.1build1
           fi
           dpkg-query -W libglu1-mesa || true
-          sha256sum research/aaron-blender-handoff-20261209/export_shell.py research/aaron-blender-handoff-20261209/native_shell.py
+          sha256sum research/aaron-blender-handoff-20261209/export_shell.py research/aaron-blender-handoff-20261209/native_shell.py research/aaron-blender-handoff-20261209/strain_doe.py
           "$RUNNER_TEMP/gmsh-venv/bin/python" research/aaron-blender-handoff-20261209/export_shell.py "$RUNNER_TEMP/aaron-full-receipt.jsonl" "$RUNNER_TEMP/aaron-shell.json"
           rm -f "$RUNNER_TEMP/aaron-full-receipt.jsonl"
       - name: Acquire pinned native Blender
@@ -59,9 +64,11 @@ jobs:
           timeout 240s sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -y -qq install --no-install-recommends blender=4.0.2+dfsg-1ubuntu8
           dpkg-query -W blender
           echo "aab13f2e20400a7bc161813151acfe4586889aa964624f7a0bcfdfc066f9749d  $(command -v blender)" | sha256sum -c -
-      - name: Native source-shell physical screening
+      - name: Native source-shell strain DOE
+        env:
+          SUPPORT: ${{ matrix.support }}
         run: |
           set -euo pipefail
           sha256sum "$RUNNER_TEMP/aaron-shell.json"
-          blender -b -t 2 --python-exit-code 12 --python research/aaron-blender-handoff-20261209/native_shell.py -- "$RUNNER_TEMP/aaron-shell.json"
+          blender -b -t 2 --python-exit-code 12 --python research/aaron-blender-handoff-20261209/strain_doe.py -- "$RUNNER_TEMP/aaron-shell.json" "$SUPPORT"
           rm -f "$RUNNER_TEMP/aaron-shell.json"
