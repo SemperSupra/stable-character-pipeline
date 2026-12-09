@@ -1,0 +1,49 @@
+name: Facial R06 concurrent activity and epistemic critic
+on:
+  pull_request:
+    paths:
+      - "qualification/facial_r06_overlap_critic/**"
+      - ".github/workflows/facial-r06-overlap.yml"
+permissions:
+  contents: read
+concurrency:
+  group: facial-r06-overlap-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-hostile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.23.2'
+      - run: go test -race -count=1 ./... && go vet ./...
+        working-directory: qualification/facial_r06_overlap_critic
+  separate-original-math-oracle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.23.2'
+      - shell: bash
+        working-directory: qualification/facial_r06_overlap_critic
+        run: |
+          set -euo pipefail
+          go run . -in source_original_conflicted.json -out /tmp/r06-contradiction.json
+          go run . -in source_original_counterfactual.json -out /tmp/r06-counterfactual.json
+          python3 observe_independent.py source_original_conflicted.json /tmp/r06-contradiction.json source_original_counterfactual.json /tmp/r06-counterfactual.json
+          sha256sum /tmp/r06-contradiction.json /tmp/r06-counterfactual.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r06-source-only-concurrency-critics
+          path: |
+            /tmp/r06-contradiction.json
+            /tmp/r06-counterfactual.json
+          retention-days: 2
