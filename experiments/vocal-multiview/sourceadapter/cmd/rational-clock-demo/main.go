@@ -33,23 +33,17 @@ func run() error {
 	if *manifest == "" || *wav == "" || *id == "" || *version == "" || *sha == "" || flag.NArg() != 0 {
 		return fmt.Errorf("require -manifest -wav -expected-source-id -expected-version -expected-sha256")
 	}
-	b, err := os.ReadFile(*wav)
+	b, err := readBoundedRegular(*wav, 4_000_044, "WAV")
 	if err != nil {
 		return err
-	}
-	if len(b) > 4_000_044 {
-		return fmt.Errorf("oversized WAV")
 	}
 	h := sha256.Sum256(b)
 	if hex.EncodeToString(h[:]) != *sha {
 		return fmt.Errorf("external source hash mismatch")
 	}
-	data, err := os.ReadFile(*manifest)
+	data, err := readBoundedRegular(*manifest, 250000, "manifest")
 	if err != nil {
 		return err
-	}
-	if len(data) > 250000 {
-		return fmt.Errorf("oversized manifest")
 	}
 	e, err := decodeEnvelope(data)
 	if err != nil {
@@ -123,4 +117,51 @@ func decodeEnvelope(data []byte) (sourceadapter.Envelope, error) {
 		return e, err
 	}
 	return e, nil
+}
+
+// readBoundedRegular is a finite acquisition gate for stable local input paths.
+// It follows symlinks to regular files. Concurrent path replacement between
+// Stat and Open is not covered; this is not an adversarial filesystem sandbox.
+func readBoundedRegular(path string, limit int64, kind string) ([]byte, error) {
+	before, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if before.IsDir() {
+		return nil, fmt.Errorf("%s is a directory", kind)
+	}
+	if !before.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", kind)
+	}
+	if before.Size() > limit {
+		return nil, fmt.Errorf("oversized %s", kind)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || !os.SameFile(before, info) {
+		return nil, fmt.Errorf("%s file changed or is not regular", kind)
+	}
+	if info.Size() > limit {
+		return nil, fmt.Errorf("oversized %s", kind)
+	}
+	return readAtMost(f, limit, kind)
+}
+
+// Enforce the limit on actual bytes even if a regular file grows after Stat.
+func readAtMost(r io.Reader, limit int64, kind string) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("oversized %s", kind)
+	}
+	return data, nil
 }
