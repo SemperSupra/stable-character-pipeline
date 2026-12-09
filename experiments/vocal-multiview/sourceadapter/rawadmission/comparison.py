@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Compare exact versioned fixture shapes against the actual unmodified Go CLI
-and prior independent Fraction oracle. Synthetic evidence only; not admission
-of arbitrary manifests, speaker identity, or physical source provenance.
+"""Regression gate against the original #922 raw-admission differential.
+Actual corrected Go CLI and independent Fraction oracle; synthetic fixtures
+only. Not arbitrary manifests, identity, or physical source provenance.
 """
 import copy
 import hashlib
@@ -71,6 +71,9 @@ def main():
             baseline=go(srcraw)
             old.require(baseline.returncode==0,"baseline Go")
             recraw=baseline.stdout
+            expected_receipt_sha={"post":"55ae6a9a2ffecd8361602823f2aca240cbb13ce2ef8d919f518e6c1ac60f6b58",
+                                  "start":"0461713c632d945ef620565f823e4cb91f47c7295b5bdb3c651f9fb8ca233a05"}[mode]
+            old.require(hashlib.sha256(recraw).hexdigest()==expected_receipt_sha,"original producer output changed")
             rec=old.parse_document(recraw)
             count=strict(srcraw,recraw,wav)
             old.require(count==prior(srcraw,recraw,wav),"baseline frame parity")
@@ -88,6 +91,8 @@ def main():
             mutants.append(("duplicate_origin",b'{"time_origin_sample":0,'+encode(src)[1:]))
             mutants.append(("escaped_duplicate_origin",br'{"time_origin_\u0073ample":0,'+encode(src)[1:]))
             mutants.append(("trailing_object",encode(src)+b'{}'))
+            obj=copy.deepcopy(src); obj["state_indices"][0]=None;mutants.append(("null_first_state_index",encode(obj)))
+            mutants.append(("invalid_utf8",encode(src).replace(b'"synthetic_v0"',b'"synthetic_\xff"')))
             for name,raw in mutants:
                 proc=go(raw)
                 observed=proc.stdout if proc.returncode==0 else recraw
@@ -108,14 +113,16 @@ def main():
                 exact=admission(strict,srcraw,raw,wav)
                 old.require(not exact["accepted"],"strict frame accepted "+name)
                 reports.append(dict(mode=mode,kind="frame",case=name,go_accepted=None,prior=legacy,strict=exact))
-    old.require(len(reports)==30,"comparison census")
+    old.require(len(reports)==34,"comparison census")
     print("RAW_ADMISSION_COMPARISON_BEGIN")
     print(json.dumps({"scope":"original public synthetic fixture only","observations":reports,
                       "go_false_accepts":sum(r["go_accepted"] is True for r in reports),
-                      "prior_false_accepts":sum(r["prior"]["accepted"] for r in reports),
+                      "corrected_oracle_false_accepts":sum(r["prior"]["accepted"] for r in reports),
                       "strict_false_accepts":sum(r["strict"]["accepted"] for r in reports)},sort_keys=True))
     print("RAW_ADMISSION_COMPARISON_END")
-    print("PASS_NARROW executed comparison; legacy false accepts are RED, not corrected production admission")
+    old.require(not any(r["go_accepted"] is True or r["prior"]["accepted"] or r["strict"]["accepted"] for r in reports),
+                "RAW_ADMISSION_REGRESSION")
+    print("PASS_NARROW corrected exact fixture raw admission; original producer hashes unchanged")
 
 if __name__=="__main__":
     main()
