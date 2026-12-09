@@ -98,8 +98,7 @@ func split(raw []byte,width int)([][]byte,error){
 }
 func decode(pattern string,film bool,format string)([][]byte,error){
  cmd:=[]string{"ffmpeg","-nostdin","-v","error"}
- if film{cmd=append(cmd,"-i",pattern,"-map","0:v:0")}
- else{cmd=append(cmd,"-framerate","24","-start_number","1","-i",pattern,"-frames:v","48")}
+ if film{cmd=append(cmd,"-i",pattern,"-map","0:v:0")} else{cmd=append(cmd,"-framerate","24","-start_number","1","-i",pattern,"-frames:v","48")}
  width:=SIDE*SIDE
  if format=="rgb"{cmd=append(cmd,"-vf","format=rgb24","-pix_fmt","rgb24");width=256*256*3
  } else {cmd=append(cmd,"-vf","scale=64:64:flags=area,format=gray","-pix_fmt","gray")}
