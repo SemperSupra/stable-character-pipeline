@@ -33,12 +33,22 @@ jobs:
           github-token: ${{ github.token }}
           name: r06-original-actor-morrow
           path: ${{ runner.temp }}/r06-native/morrow
+      - name: Bounded public system FFmpeg and FFprobe preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            timeout --kill-after=10s 180s sudo apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update -qq
+            timeout --kill-after=10s 180s sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 install -y --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg
+          command -v ffprobe
       - name: Public source and runtime bounds
         run: |
           set -euo pipefail
           git rev-parse HEAD
           python3 --version
-          ffmpeg -version | head -1
+          ffmpeg -version | sed -n '1p'
           sha256sum qualification/facial_r06_native_correspondence/observe_native.py
       - name: Actual original native frame correspondence (no retuned thresholds)
         run: |
@@ -95,12 +105,22 @@ jobs:
           github-token: ${{ github.token }}
           name: r06-original-actor-morrow
           path: ${{ runner.temp }}/r06-native/morrow
+      - name: Bounded public system FFmpeg and FFprobe preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            timeout --kill-after=10s 180s sudo apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update -qq
+            timeout --kill-after=10s 180s sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 install -y --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg
+          command -v ffprobe
       - name: Independent Go original media/provenance observer
         run: |
           set -euo pipefail
           git rev-parse HEAD
           go version
-          ffmpeg -version | head -1
+          ffmpeg -version | sed -n '1p'
           sha256sum qualification/facial_r06_native_correspondence/observe_independent.go
           go vet qualification/facial_r06_native_correspondence/observe_independent.go
           go run qualification/facial_r06_native_correspondence/observe_independent.go -root "$RUNNER_TEMP/r06-native"
