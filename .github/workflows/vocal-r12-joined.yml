@@ -1,0 +1,102 @@
+name: Vocal R12 exact-tree causal join and independent oracles
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/sourceadapter/convergence/**'
+      - '.github/workflows/vocal-r12-joined.yml'
+permissions:
+  contents: read
+jobs:
+  native-causal-convergence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Pinned read-only actual PR test-merge source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Recompute all fourteen donor Git blobs on actual checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          while read -r expected path; do
+            observed="$(git hash-object -- "$path")"
+            if [ "$observed" != "$expected" ]; then
+              echo "ERROR: original donor blob mismatch for $path"; exit 1
+            fi
+          done <<'PINNED'
+          2a08924248c2d78acc4d74e4382580f24df133e7 .github/workflows/vocal-r11-rational-clock.yml
+          f73b119bcda6bc7185a833a105d00f27ed24a458 experiments/vocal-multiview/sourceadapter/cmd/rational-clock-demo/main.go
+          487e07cd4c63ec016bf7fc2e98b908a94322f28f experiments/vocal-multiview/sourceadapter/rationalrdte/README.md
+          bdee280db8049f8885fc9130e7973b762ae5d940 experiments/vocal-multiview/sourceadapter/rationalrdte/oracle.py
+          5bf47727e5d4d9385f7c1d6ceeec342a9de457a9 experiments/vocal-multiview/sourceadapter/rationalrdte/oracle_contract_test.py
+          5adbda7a2cfe6be8a623cdbbd511e4570ef803de experiments/vocal-multiview/sourceadapter/rationalrdte/sweep.go
+          17b9328f72b913ec5f2025eb04390a2adc99f85b experiments/vocal-multiview/sourceadapter/rationalrdte/sweep_test.go
+          eeea64636d6e5c115fff7e2ac0f76f15e7490c42 .github/workflows/vocal-r11-ensemble.yml
+          871be0435acef45834beb339d244ca56feb8e998 experiments/vocal-multiview/sourceadapter/cmd/ensemble-demo/main.go
+          1e114b2e4158639626384ad1b38f545768235b00 experiments/vocal-multiview/sourceadapter/ensemble/README.md
+          2fe43243bf6422edf734f8faf4997e2123ff323f experiments/vocal-multiview/sourceadapter/ensemble/ensemble.go
+          005e0bf111a7a09d6af8a89297693607863ce5a1 experiments/vocal-multiview/sourceadapter/ensemble/ensemble_test.go
+          cb755178d5d3ba52e9e031b39e6cf9b6ead44475 experiments/vocal-multiview/sourceadapter/ensemble/oracle.py
+          ec3d9f32f65c9534eaf58ab81e82fc59c08e32d5 experiments/vocal-multiview/sourceadapter/ensemble/oracle_contract_test.py
+          PINNED
+          echo 'PASS fourteen exact original corrected R11 Git blob identities'
+      - name: Actual R10/A/B exact-tree native Go race and cross-workcell regression
+        working-directory: experiments/vocal-multiview/sourceadapter
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+        run: |
+          set -euo pipefail
+          go test -race -count=1 ./...
+          go vet ./...
+          go test -v -count=1 ./convergence
+  independent-prescribed-fraction-oracles:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read-only actual join checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Build actual original Go artifact CLI programs offline
+        working-directory: experiments/vocal-multiview/sourceadapter
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+        run: |
+          set -euo pipefail
+          go build -o "$RUNNER_TEMP/r12-mock" ./cmd/mock-fixtures
+          go build -o "$RUNNER_TEMP/r12-rational" ./cmd/rational-clock-demo
+          go build -o "$RUNNER_TEMP/r12-ensemble" ./cmd/ensemble-demo
+      - name: Independently reverify both real Go-generated outputs and fail-closed -O
+        working-directory: experiments/vocal-multiview/sourceadapter
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/r12-mock" -out "$RUNNER_TEMP/r12-sources"
+          for mode in post start; do
+            wav="$RUNNER_TEMP/r12-sources/$mode.wav"
+            manifest="$RUNNER_TEMP/r12-sources/$mode.json"
+            sha="$(sha256sum "$wav" | cut -d' ' -f1)"
+            "$RUNNER_TEMP/r12-rational" -manifest "$manifest" -wav "$wav" \
+              -expected-source-id "mock_${mode}_source" -expected-version synthetic_v0 \
+              -expected-sha256 "$sha" > "$RUNNER_TEMP/$mode.join.rational.json"
+            python3 rationalrdte/oracle.py "$manifest" "$RUNNER_TEMP/$mode.join.rational.json" "$wav"
+            python3 rationalrdte/oracle_contract_test.py "$manifest" "$RUNNER_TEMP/$mode.join.rational.json" "$wav"
+            if python3 -O rationalrdte/oracle.py "$manifest" "$RUNNER_TEMP/$mode.join.rational.json" "$wav" > "$RUNNER_TEMP/r12-a-optimized.log" 2>&1; then
+              echo 'ERROR: R11-A asserts bypassed'; exit 1
+            fi
+            grep -q 'optimized Python disables oracle evidence checks' "$RUNNER_TEMP/r12-a-optimized.log"
+          done
+          "$RUNNER_TEMP/r12-ensemble" -out "$RUNNER_TEMP/r12-ensemble-sources" > "$RUNNER_TEMP/r12-ensemble-joined.json"
+          python3 ensemble/oracle.py "$RUNNER_TEMP/r12-ensemble-joined.json" "$RUNNER_TEMP/r12-ensemble-sources"
+          python3 ensemble/oracle_contract_test.py "$RUNNER_TEMP/r12-ensemble-joined.json" "$RUNNER_TEMP/r12-ensemble-sources"
+          if python3 -O ensemble/oracle.py "$RUNNER_TEMP/r12-ensemble-joined.json" "$RUNNER_TEMP/r12-ensemble-sources" > "$RUNNER_TEMP/r12-b-optimized.log" 2>&1; then
+            echo 'ERROR: R11-B asserts bypassed'; exit 1
+          fi
+          grep -q 'optimized Python disables oracle evidence checks' "$RUNNER_TEMP/r12-b-optimized.log"
+          sha256sum "$RUNNER_TEMP/post.join.rational.json" "$RUNNER_TEMP/start.join.rational.json" "$RUNNER_TEMP/r12-ensemble-joined.json"
+          echo 'PASS joined original R10/R11-A2/R11-B2 corpus: 2565 rational plus 440 ensemble observations; synthetic, not source physiology'
