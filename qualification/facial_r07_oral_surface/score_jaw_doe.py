@@ -68,7 +68,7 @@ def pareto(rows):
    vb=(b["intersections"],b["dose_rad"],b["negative_bbox_gap_penalty_m"])
    if all(y<=x for x,y in zip(va,vb)) and any(y<x for x,y in zip(va,vb)):
     dominates.append(j)
-  result.append({"dose_rad":a["dose_rad"],"dominated_dose_indices":dominates})
+  result.append({"dose_rad":a["dose_rad"],"dominated_by_dose_indices":dominates})
  return result
 
 def audit(root):
@@ -91,6 +91,7 @@ def audit(root):
    "original_sampled_collision_pairs":original[actor],
    "dose_to_triangle_intersection_count":[{"dose_rad":x["dose_rad"],"pairs":x["intersections"],"gap_m":round(x["bbox_gap_m"],9)} for x in rows],
    "best_sampled_intersection_pairs_not_promoted":best_intersections,
+   "first_sampled_zero_crossing_and_nonnegative_bbox_dose_rad":next((x["dose_rad"] for x in rows if x["intersections"]==0 and x["bbox_gap_m"]>=0),None),
    "treatments_showing_strict_intersection_reduction":sum(x["intersections"]<original[actor] for x in rows[1:]),
    "source_only_pareto_screen":pareto(rows),
    "source_physical_status":"HARD_RED_ORIGINAL_POUT_SURFACES_INTERSECT"
