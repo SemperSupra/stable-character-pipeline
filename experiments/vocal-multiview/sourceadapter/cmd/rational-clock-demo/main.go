@@ -121,7 +121,8 @@ func decodeEnvelope(data []byte) (sourceadapter.Envelope, error) {
 
 // readBoundedRegular is a finite acquisition gate for stable local input paths.
 // It follows symlinks to regular files. Concurrent path replacement between
-// Stat and Open is not covered; this is not an adversarial filesystem sandbox.
+// Stat and Open is partly mitigated on Linux (FIFO nonblocking open).
+// Other platforms retain stable-path scope; not an adversarial filesystem sandbox.
 func readBoundedRegular(path string, limit int64, kind string) ([]byte, error) {
 	before, err := os.Stat(path)
 	if err != nil {
@@ -136,7 +137,12 @@ func readBoundedRegular(path string, limit int64, kind string) ([]byte, error) {
 	if before.Size() > limit {
 		return nil, fmt.Errorf("oversized %s", kind)
 	}
-	f, err := os.Open(path)
+	return readAfterStat(path, before, limit, kind)
+}
+
+// The saved identity is checked before any read from the opened descriptor.
+func readAfterStat(path string, before os.FileInfo, limit int64, kind string) ([]byte, error) {
+	f, err := openInput(path)
 	if err != nil {
 		return nil, err
 	}
