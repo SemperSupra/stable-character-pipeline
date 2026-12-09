@@ -300,3 +300,10 @@ const meshSummary=meshRows.map((r,j)=>({...r,meshes:r.meshes.map(m=>({pitch:m.pi
 console.log('MATCHED_BOUNDARY_RECEIPT_BEGIN')
 console.log(JSON.stringify({scope:'native planar contour mesh with matched ordered boundary indices; no sewn topology or fit',cases:meshRows.length,rows:meshSummary}))
 console.log('MATCHED_BOUNDARY_RECEIPT_END')
+
+if(process.argv.includes('--full-mesh-receipt')){
+  for(const r of meshRows)for(const m of r.meshes){
+    const geometry_json=JSON.stringify([m.front,m.back])
+    console.log('FULL_MESH_PAIR '+JSON.stringify({scale:r.scale,chest:r.chest,sa:r.sa,pitch:m.pitch,geometry_json,sha256:createHash('sha256').update(geometry_json).digest('hex')}))
+  }
+}
