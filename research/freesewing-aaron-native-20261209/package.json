@@ -6,6 +6,7 @@
   "dependencies": {
     "@freesewing/aaron": "4.10.2",
     "@freesewing/core": "4.10.2",
-    "@freesewing/plugin-theme": "4.10.2"
+    "@freesewing/plugin-theme": "4.10.2",
+    "@freesewing/plugin-transform": "4.10.2"
   }
 }
