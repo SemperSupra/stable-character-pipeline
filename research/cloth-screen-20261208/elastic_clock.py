@@ -118,4 +118,97 @@ def main():
     print(json.dumps({"scope":"linear relative elastic mode, not nonlinear cloth","rk4_reference_max_position_m":rkmax[0],"rk4_reference_max_velocity_m_s":rkmax[1],"legacy_undamped_BE_equivalence":True,"rest_and_invalid_clock_controls":True,"cases":len(rows),"summary":summary,"rows":rows},sort_keys=True))
     print("ELASTIC_CLOCK_RECEIPT_END")
 
-if __name__=="__main__":main()
+# Two physical masses and two springs, in mass-normalized coordinates.
+# K is symmetric, positive definite, and has a nonzero coupling term.
+def coupled_fixture(m1,m2,k1,k2):
+    return ( (k1+k2)/m1,-k2/math.sqrt(m1*m2),k2/m2 )
+
+def mv(K,x):
+    a,b,c=K
+    return (a*x[0]+b*x[1],b*x[0]+c*x[1])
+
+def energy2(K,q,v):
+    return .5*(sum(x*x for x in v)+sum(x*y for x,y in zip(q,mv(K,q))))
+
+def linear_solve(a,b,c,r):
+    det=a*c-b*b
+    require(det>0,"coupled singular solve")
+    return ((c*r[0]-b*r[1])/det,(a*r[1]-b*r[0])/det)
+
+def coupled_trace(K,g,q,v,hz,method):
+    dt=1/hz; out=[]; balance=0.; E0=energy2(K,q,v)
+    for i in range(round(T*hz)):
+        a,b,c=K; f=mv(K,q)
+        if method=="midpoint":
+            h=dt*dt/4; d=1+g*dt/2
+            rhs=tuple((1-g*dt/2)*v[j]-h*mv(K,v)[j]-dt*f[j] for j in range(2))
+            vn=linear_solve(d+h*a,h*b,d+h*c,rhs)
+            qn=tuple(q[j]+dt*(v[j]+vn[j])/2 for j in range(2))
+            vm=tuple((v[j]+vn[j])/2 for j in range(2))
+            balance+=g*dt*sum(x*x for x in vm)
+        elif method=="backward_euler":
+            h=dt*dt; d=1+g*dt
+            vn=linear_solve(d+h*a,h*b,d+h*c,tuple(v[j]-dt*f[j] for j in range(2)))
+            qn=tuple(q[j]+dt*vn[j] for j in range(2))
+        elif method=="rk4":
+            def derivative(z):
+                k=mv(K,z[:2])
+                return (*z[2:],*(-k[j]-g*z[j+2] for j in range(2)))
+            z=(*q,*v); k1=derivative(z)
+            k2=derivative(tuple(x+dt*y/2 for x,y in zip(z,k1)))
+            k3=derivative(tuple(x+dt*y/2 for x,y in zip(z,k2)))
+            k4=derivative(tuple(x+dt*y for x,y in zip(z,k3)))
+            nz=tuple(x+dt*(a+2*b+2*c+d)/6 for x,a,b,c,d in zip(z,k1,k2,k3,k4))
+            qn,vn=nz[:2],nz[2:]
+        else: raise ValueError("coupled method")
+        q,v=qn,vn
+        require(all(math.isfinite(x) for x in (*q,*v)),"coupled finite")
+        if (i+1)%(hz//30)==0:out.append((*q,*v))
+    return out,energy2(K,q,v)/E0 if E0 else 1.,abs(energy2(K,q,v)+balance-E0)
+
+def modal(K,q,v,t):
+    # Independent orthogonal eigensystem from the two-dimensional rotation.
+    a,b,c=K; phi=.5*math.atan2(2*b,a-c);u=(math.cos(phi),math.sin(phi));w=(-u[1],u[0])
+    out=[0.]*4
+    for axis in (u,w):
+        lam=sum(x*y for x,y in zip(axis,mv(K,axis)))
+        x,y=exact(t,lam,0.,0.,sum(x*y for x,y in zip(q,axis)),sum(x*y for x,y in zip(v,axis)))
+        for j in range(2):out[j]+=x*axis[j];out[j+2]+=y*axis[j]
+    return out
+
+def err2(a,b):
+    return [max(abs(x[j]-y[j]) for x,y in zip(a,b) for j in ids) for ids in ((0,1),(2,3))]
+
+def coupled_screen():
+    rows=[]; referr=[0.,0.]; modalerr=[0.,0.]
+    for m2 in (.5,2.):
+        for k2 in (500.,5000.):
+            for g in (0.,.6):
+                K=coupled_fixture(1.,m2,1000.,k2);q=(.018,-.007);v=(.12,.03)
+                ref,_,_=coupled_trace(K,g,q,v,15360,"rk4")
+                finer,_,_=coupled_trace(K,g,q,v,30720,"rk4")
+                er=err2(ref,finer);referr=[max(x,y) for x,y in zip(referr,er)]
+                if g==0:
+                    er=err2(finer,[modal(K,q,v,n/30) for n in range(1,7)])
+                    modalerr=[max(x,y) for x,y in zip(modalerr,er)]
+                for hz in CLOCKS:
+                    methods={}
+                    for method in ("midpoint","backward_euler"):
+                        z,ratio,balance=coupled_trace(K,g,q,v,hz,method)
+                        if method=="midpoint":require(balance<1e-10,"coupled energy balance")
+                        methods[method]={"error":err2(z,finer),"energy_ratio":ratio,"balance_residual":balance if method=="midpoint" else None}
+                    rows.append(dict(m2=m2,k2=k2,gamma=g,hz=hz,methods=methods))
+    K=coupled_fixture(1.,2.,1000.,5000.);q=(.02,0.);v=(0.,0.)
+    a,_,_=coupled_trace(K,0.,q,v,960,"midpoint")
+    b,_,_=coupled_trace((K[0],0.,K[2]),0.,q,v,960,"midpoint")
+    mutant=err2(a,b)[0]
+    require(mutant>1e-3,"coupling mutation undetected")
+    require(len(rows)==48 and max(referr)<1e-5 and max(modalerr)<1e-5,"coupled reference coverage")
+    print("COUPLED_CLOCK_BEGIN")
+    print(json.dumps(dict(scope="mass-normalized linear two-DOF elastic reference, not nonlinear cloth",rows=rows,rk4_refinement_max=referr,modal_max=modalerr,decoupled_mutant_position_delta=mutant),allow_nan=False,sort_keys=True))
+    print("COUPLED_CLOCK_END")
+
+if __name__=="__main__":
+    main()
+    coupled_screen()
+
