@@ -1,0 +1,38 @@
+name: Vocal R12 raw admission comparison
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/sourceadapter/rawadmission/**'
+      - '.github/workflows/vocal-r12-raw-admission.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify unchanged source and run original synthetic CLI comparison
+        working-directory: experiments/vocal-multiview/sourceadapter
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          test "$(git hash-object adapter.go)" = 0225f6e7e9a5327da0332a25fa3f346a7fb84b6b
+          test "$(git hash-object cmd/mock-fixtures/main.go)" = 6a0c7a5be795a9e51481bc5109f4e53a07aca8b8
+          test "$(git hash-object cmd/rational-clock-demo/main.go)" = f73b119bcda6bc7185a833a105d00f27ed24a458
+          test "$(git hash-object rationalrdte/oracle.py)" = c44d68398f9a6adae48dbf8ea1ae718e072d8daa
+          test "$(git hash-object rationalrdte/sweep.go)" = 5adbda7a2cfe6be8a623cdbbd511e4570ef803de
+          go build -o "$RUNNER_TEMP/admission-mock" ./cmd/mock-fixtures
+          go build -o "$RUNNER_TEMP/admission-rational" ./cmd/rational-clock-demo
+          python3 rawadmission/comparison.py "$RUNNER_TEMP/admission-mock" "$RUNNER_TEMP/admission-rational" "$RUNNER_TEMP/admission-fixtures" > "$RUNNER_TEMP/admission-normal.log"
+          python3 -O rawadmission/comparison.py "$RUNNER_TEMP/admission-mock" "$RUNNER_TEMP/admission-rational" "$RUNNER_TEMP/admission-fixtures-opt" > "$RUNNER_TEMP/admission-opt.log"
+          cmp "$RUNNER_TEMP/admission-normal.log" "$RUNNER_TEMP/admission-opt.log"
+          cat "$RUNNER_TEMP/admission-normal.log"
+          echo PASS_NORMAL_OPTIMIZED_PARITY
