@@ -1,0 +1,49 @@
+name: Vocal R12 bounded acquisition
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/sourceadapter/cmd/rational-clock-demo/**'
+      - '.github/workflows/vocal-r12-bounded-acquisition.yml'
+permissions:
+  contents: read
+jobs:
+  acquisition:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Pinned public synthetic acquisition and process replay
+        working-directory: experiments/vocal-multiview/sourceadapter
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          test "$(git hash-object adapter.go)" = 0225f6e7e9a5327da0332a25fa3f346a7fb84b6b
+          test "$(git hash-object rationalrdte/sweep.go)" = 5adbda7a2cfe6be8a623cdbbd511e4570ef803de
+          test "$(git hash-object process_probe.py)" = 4598aabfb77bddb2cd35f437ed88850073824f2b
+          go test -v ./...
+          go vet ./...
+          go build -o "$RUNNER_TEMP/rational-clock" ./cmd/rational-clock-demo
+          python3 process_probe.py "$RUNNER_TEMP/rational-clock" | tee "$RUNNER_TEMP/acquisition.jsonl"
+          python3 - "$RUNNER_TEMP/acquisition.jsonl" "$RUNNER_TEMP/rational-clock" <<'PY'
+          import json, os, pathlib, subprocess, sys, tempfile
+          r=json.loads(pathlib.Path(sys.argv[1]).read_text().split("PROCESS_ADMISSION_RECEIPT ",1)[1])
+          if r["receipt_sha256"] != "a3cd328bfd5a374c463ab90e4df07178c8f9ec3330ead4c95bd5db0a5a1fd52f":
+              raise SystemExit("canonical receipt changed")
+          sparse={x["label"]:x["peak_rss_kib"] for x in r["observations"] if "sparse_32MiB" in x["label"]}
+          if len(sparse)!=2 or max(sparse.values())>=24576:
+              raise SystemExit("finite sparse diagnostic exceeds 24 MiB RSS")
+          with tempfile.TemporaryDirectory() as d:
+              fifo=pathlib.Path(d)/"fifo"
+              os.mkfifo(fifo)
+              p=subprocess.run([sys.argv[2],"-manifest",str(fifo),"-wav",str(fifo),"-expected-source-id","fixture","-expected-version","v0","-expected-sha256","0"*64],capture_output=True,timeout=3)
+              if p.returncode!=4 or p.stdout or b"not a regular file" not in p.stderr:
+                  raise SystemExit("static FIFO rejection failed")
+          print("BOUNDED_ACQUISITION_RECEIPT",json.dumps(dict(sparse_peak_rss_kib=sparse,static_fifo_rejected=True,canonical_receipt_unchanged=True,scope="stable Linux paths only; no concurrent path substitution guarantee"),sort_keys=True))
+          PY
