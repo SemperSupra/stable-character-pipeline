@@ -1,0 +1,62 @@
+name: Native GarmentCode panel screening
+on:
+  pull_request:
+    paths:
+      - 'research/garmentcode-native-screen-20261209/**'
+      - '.github/workflows/garmentcode-native-screen-20261209.yml'
+permissions:
+  contents: read
+jobs:
+  native-panel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: maria-korosteleva/GarmentCode
+          ref: 'd449629979028123a5c4dc9e732a2ec19b7fce31'
+          path: donor-src
+          persist-credentials: false
+          sparse-checkout: |
+            pygarment
+            LICENSE
+          sparse-checkout-cone-mode: false
+      - name: Pin native source and prepare bounded dependencies
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          test "$(git -C donor-src rev-parse HEAD)" = "d449629979028123a5c4dc9e732a2ec19b7fce31"
+          git -C donor-src rev-parse HEAD
+          test "$(git -C donor-src hash-object LICENSE)" = c35600839d01ba0f3f37be2d0f8754fa51e07598
+          sha256sum research/garmentcode-native-screen-20261209/screen.py research/garmentcode-native-screen-20261209/requirements.txt donor-src/LICENSE
+          docker pull python:3.12.8-bookworm
+          image="$(docker image inspect python:3.12.8-bookworm --format '{{.Id}}')"
+          echo "IMAGE_ID=$image" >> "$GITHUB_ENV"
+          docker image inspect "$image" --format '{{json .RepoDigests}}'
+          mkdir -p "$RUNNER_TEMP/garment-wheels" "$RUNNER_TEMP/garment-deps"
+          docker run --rm --cap-drop=ALL --security-opt no-new-privileges \
+            -v "$PWD/research/garmentcode-native-screen-20261209/requirements.txt:/requirements.txt:ro" \
+            -v "$RUNNER_TEMP/garment-wheels:/wheels" \
+            "$image" python -m pip download --only-binary=:all: --no-deps -r /requirements.txt -d /wheels
+          sha256sum "$RUNNER_TEMP/garment-wheels/"*
+          docker run --rm --network=none --cap-drop=ALL --security-opt no-new-privileges \
+            -v "$PWD/research/garmentcode-native-screen-20261209/requirements.txt:/requirements.txt:ro" \
+            -v "$RUNNER_TEMP/garment-wheels:/wheels:ro" \
+            -v "$RUNNER_TEMP/garment-deps:/deps" \
+            "$image" python -m pip install --no-index --no-deps --find-links=/wheels -r /requirements.txt --target /deps
+      - name: Execute native donor in isolated container
+        run: |
+          set -euo pipefail
+          docker run --rm --network=none --read-only --cap-drop=ALL \
+            --security-opt no-new-privileges --pids-limit 128 --memory 2g --cpus 2 \
+            --user 65534:65534 --tmpfs /tmp:rw,noexec,nosuid,size=256m \
+            -e HOME=/tmp -e MPLCONFIGDIR=/tmp/mpl -e MPLBACKEND=Agg -e PYTHONDONTWRITEBYTECODE=1 \
+            -e OPENBLAS_NUM_THREADS=1 -e OMP_NUM_THREADS=1 -e PYTHONPATH=/upstream:/deps \
+            -v "$PWD/donor-src/pygarment:/upstream/pygarment:ro" \
+            -v "$PWD/research/garmentcode-native-screen-20261209/screen.py:/probe.py:ro" \
+            -v "$RUNNER_TEMP/garment-deps:/deps:ro" \
+            "$IMAGE_ID" python /probe.py /upstream
