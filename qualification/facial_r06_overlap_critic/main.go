@@ -135,7 +135,7 @@ func validate(p Packet)error{
  for _,e:=range p.Evidence{
   if !idok(e.ID)||used[e.ID]{return errors.New("EVIDENCE_ID")}
   used[e.ID]=true
-  if _,ok:=events[e.EventID];!ok{return errors.New("EVIDENCE_UNBOUND_EVENT")}
+  event,ok:=events[e.EventID];if !ok{return errors.New("EVIDENCE_UNBOUND_EVENT")}
   if e.Sample<0||e.Sample>p.DurationSamples{return errors.New("EVIDENCE_CLOCK")}
   switch e.Modality{case "image","video","audio","text":default:return errors.New("EVIDENCE_MODALITY")}
   switch e.Origin{case "source_annotated","inferred","intent":default:return errors.New("EVIDENCE_ORIGIN")}
@@ -143,6 +143,18 @@ func validate(p Packet)error{
   if e.Modality=="text"&&(e.Origin!="intent"||e.Role!="descriptor"||e.Sample!=0){return errors.New("TEXT_NOT_OBSERVED_MOTION")}
   if e.Modality=="image"&&e.Role!="instant"{return errors.New("STILL_IMAGE_NO_INTERVAL_BOUNDARY")}
   if e.Modality!="text"&&e.Origin=="intent"{return errors.New("MEDIA_NOT_INTENT")}
+  // Authored event windows are half-open. Boundary roles denote exact
+  // boundaries, not arbitrary samples inside a global recording.
+  switch e.Role{
+  case "instant":
+   if e.Sample<event.Start||e.Sample>=event.End{return errors.New("EVIDENCE_EVENT_INSTANT")}
+  case "interval_start":
+   if e.Sample!=event.Start{return errors.New("EVIDENCE_EVENT_START")}
+  case "interval_end":
+   if e.Sample!=event.End{return errors.New("EVIDENCE_EVENT_END")}
+  case "descriptor":
+   if e.Modality!="text"{return errors.New("EVIDENCE_DESCRIPTOR_NOT_TEXT")}
+  }
  }
  seen:=map[string]bool{}
  for _,c:=range p.Constraints{
