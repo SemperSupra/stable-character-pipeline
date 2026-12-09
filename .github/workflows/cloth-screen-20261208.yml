@@ -41,3 +41,9 @@ jobs:
           path: receipts/${{ matrix.lane }}.json
           if-no-files-found: error
           retention-days: 3
+      - name: Replay analytic free-centroid clock oracle
+        if: matrix.lane == 'cloth'
+        run: |
+          set -euo pipefail
+          sha256sum research/cloth-screen-20261208/centroid_clock.py
+          python3 research/cloth-screen-20261208/centroid_clock.py
