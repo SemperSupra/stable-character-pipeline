@@ -8,6 +8,7 @@ import json
 from fractions import Fraction
 from pathlib import Path
 import sys
+import struct
 
 
 RATES = ((20,1),(24,1),(30,1),(60,1),(120,1),(25,1),(24000,1001),(30000,1001),(60000,1001),(120000,1001))
@@ -26,6 +27,16 @@ def coverage(sweeps):
     for cell in sweeps:
         integer_fields(cell["rate"], ("fps_num","fps_den"))
     require(sorted((x["rate"]["fps_num"],x["rate"]["fps_den"]) for x in sweeps)==sorted(RATES), "RATE_COVERAGE")
+
+def verify_pcm(wav, samples):
+    """Independently admit only the original producer's canonical 44-byte PCM layout."""
+    require(type(wav) is bytes and type(samples) is int and samples>0,"PCM_TYPE")
+    require(len(wav)>=44,"PCM_SHORT")
+    riff,size,wave,fmt,fmt_size,encoding,channels,rate,byte_rate,align,bits,data,data_size=struct.unpack_from("<4sI4s4sIHHIIHH4sI",wav)
+    require((riff,wave,fmt,data)==(b"RIFF",b"WAVE",b"fmt ",b"data"),"PCM_CHUNK_ID")
+    require(size==len(wav)-8 and data_size==len(wav)-44==samples*2,"PCM_LENGTH")
+    require((fmt_size,encoding,channels,rate,byte_rate,align,bits)==(16,1,1,48000,96000,2,16),"PCM_FORMAT")
+    return samples
 
 def verify(source: dict, result: dict, wav: bytes) -> int:
     require(result['schema'] == 'vocal_rational_clock_sweep.v0')
@@ -49,6 +60,7 @@ def verify(source: dict, result: dict, wav: bytes) -> int:
     require(len(source['state_indices']) in (400, 601))
     duration_expected = 96000 if semantics=="sample_end" else 144000
     require(source["audio_samples"]==duration_expected,"FIXTURE_DURATION")
+    require(verify_pcm(wav,duration_expected)==duration_expected,"PCM_SAMPLE_COUNT")
     expected_indices=list(range(0,duration_expected+(1 if semantics=="sample_start" else 0),240))
     require(all(type(x) is int for x in source["state_indices"]) and source["state_indices"]==expected_indices,"STATE_COVERAGE")
     observed = 0
@@ -135,6 +147,31 @@ def main():
     rejects(source,bad)
     badsrc=copy.deepcopy(source); badsrc["state_indices"][-1]=badsrc["state_indices"][-2]
     rejects(badsrc,result)
+    # Rebind both hashes so these controls isolate PCM structure, not digest mismatch.
+    raw=wave.read_bytes()
+    mutants=[]
+    for offset,fmt,value in ((0,"4s",b"RIFX"),(4,"I",len(raw)-9),(8,"4s",b"AVI "),(12,"4s",b"JUNK"),
+                             (16,"I",18),(20,"H",3),(22,"H",2),(24,"I",44100),(28,"I",1),
+                             (32,"H",4),(34,"H",8),(36,"4s",b"JUNK"),(40,"I",len(raw)-45)):
+        bad=bytearray(raw)
+        struct.pack_into("<"+fmt,bad,offset,value)
+        mutants.append(bytes(bad))
+    mutants.extend((raw[:43],raw[:-1],raw+b"\x00\x00",b"not a wav"))
+    for bad in mutants:
+        src=copy.deepcopy(source); rec=copy.deepcopy(result)
+        src["audio_sha256"]=rec["source_sha256"]=hashlib.sha256(bad).hexdigest()
+        try:
+            verify(src,rec,bad)
+        except AssertionError as error:
+            require(str(error).startswith("PCM_"),"WRONG_PCM_FALSIFIER")
+        else:
+            raise AssertionError("rebound malformed PCM admitted")
+    # Positive control: this oracle binds sample layout, not acoustic content.
+    changed=raw[:44]+bytes(len(raw)-44)
+    src=copy.deepcopy(source); rec=copy.deepcopy(result)
+    src["audio_sha256"]=rec["source_sha256"]=hashlib.sha256(changed).hexdigest()
+    require(verify(src,rec,changed)==count,"PCM_VALID_PAYLOAD_CONTROL")
+    print("PASS_PCM_CONTROLS rebound_malformed=17 valid_payload=1")
     print("PASS_COVERAGE_CONTROLS duplicate_rates=10 clock_types=3 state_coverage=1 valid_reorder=1")
     print(f'PASS_FRACTION_ORACLE source={source["source_id"]} checked_frames={count} rates={len(result["sweeps"])}; scientific_claims=NOT_QUALIFIED')
 
