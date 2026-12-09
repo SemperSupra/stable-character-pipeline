@@ -156,6 +156,81 @@ function matchingControls(){
   req(lengthDiagnostic([59.999,60.001],[60,60.002]).classification==='NUMERICALLY_UNRESOLVED','overlap is not equivalence')
   return 7
 }
+// Remesh each full panel at the matched seam samples, not merely a
+// correspondence table beside an unrelated triangulation. Non-seam curves
+// retain the original flattening rule. No sewing or absolute fit claim.
+function boundaryMesh(panel,pairs,matches,side,pitch){
+  const poly=[], chains=[]
+  for(let i=0;i<panel.segments.length;i++){
+    const p=panel.segments[i],pair=pairs.find(x=>x[side]===i)
+    let nodes
+    if(pair){
+      const m=matches.find(x=>x.role===pair.role&&x.copy===pair.copy&&x.pitch_mm===pitch)
+      req(m&&m.samples.length===m.intervals+1,'missing seam nodes')
+      nodes=m.samples.map(x=>x[side+'_point'])
+    }else{
+      nodes=[p[0]];flatten(p,.005,nodes)
+      nodes=nodes.filter((x,j)=>j===0||dist(x,nodes[j-1])>1e-8)
+    }
+    req(nodes.length>=2&&eq(nodes[0],p[0])&&eq(nodes.at(-1),p.at(-1)),'boundary endpoints')
+    const start=poly.length
+    poly.push(...nodes.slice(0,-1))
+    chains.push({segment:i,indices:Array.from({length:nodes.length},(_,j)=>start+j)})
+  }
+  for(const c of chains)c.indices=c.indices.map(i=>i%poly.length)
+  const mesh=triangulate(poly),faces=mesh.tri
+  const areaError=Math.abs(mesh.area-panel.area_mm2)
+  req(areaError<=Math.max(1,.01*panel.area_mm2),'remesh curve area budget')
+  const result={vertices:poly,faces,chains,area_mm2:mesh.area,curve_area_mm2:panel.area_mm2,area_error_mm2:areaError}
+  verifyBoundary(result)
+  return result
+}
+function verifyBoundary(mesh){
+  const {vertices:v,faces,chains}=mesh,n=v.length
+  req(n>=3&&faces.length===n-2,'disk triangle count')
+  const edges=new Map(),key=(a,b)=>a<b?a+':'+b:b+':'+a
+  let area=0
+  for(const t of faces){
+    req(t.length===3&&new Set(t).size===3&&t.every(i=>Number.isInteger(i)&&i>=0&&i<n),'invalid triangle index')
+    const [a,b,c]=t.map(i=>v[i])
+    const z=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+    req(z>1e-8,'triangle winding');area+=z/2
+    for(let i=0;i<3;i++){const k=key(t[i],t[(i+1)%3]);edges.set(k,(edges.get(k)||0)+1)}
+  }
+  const boundary=new Set(v.map((_,i)=>key(i,(i+1)%n)))
+  req(edges.size===2*n-3&&[...edges].every(([k,c])=>c===(boundary.has(k)?1:2))&&[...boundary].every(k=>edges.get(k)===1),'disk incidence')
+  const observed=new Set()
+  for(const c of chains)for(let j=1;j<c.indices.length;j++){
+    const a=c.indices[j-1],b=c.indices[j]
+    req(Number.isInteger(a)&&a>=0&&a<n&&b===(a+1)%n,'chain order')
+    const k=key(a,b);req(!observed.has(k)&&edges.get(k)===1,'chain incidence');observed.add(k)
+  }
+  req(observed.size===n&&Math.abs(area-Math.abs(signedArea(v)))<=1e-7*Math.max(1,area),'coverage/area')
+}
+function verifyCorrespondence(f,b,p,m){
+  const A=f.chains[p.front].indices,B=b.chains[p.back].indices
+  req(A.length===B.length&&A.length===m.samples.length,'seam chain count')
+  for(let i=0;i<A.length;i++){
+    req(eq(f.vertices[A[i]],m.samples[i].front_point)&&eq(b.vertices[B[i]],m.samples[i].back_point),'seam node binding')
+  }
+  return {role:p.role,copy:p.copy,front_indices:A,back_indices:B}
+}
+const meshRows=[]
+function remesh(front,back,pairs,matches,pitch){
+  const f=boundaryMesh(front,pairs,matches,'front',pitch),b=boundaryMesh(back,pairs,matches,'back',pitch)
+  const links=pairs.map(p=>verifyCorrespondence(f,b,p,matches.find(x=>x.role===p.role&&x.copy===p.copy&&x.pitch_mm===pitch)))
+  let rejected=0
+  const mutate=(x,fn)=>{const a=JSON.parse(JSON.stringify(x));fn(a);return a}
+  const bad=[
+    ()=>verifyBoundary(mutate(f,x=>x.faces.pop())),
+    ()=>verifyBoundary(mutate(f,x=>x.faces[0].reverse())),
+    ()=>verifyBoundary(mutate(f,x=>x.chains[0].indices.reverse())),
+    ()=>verifyCorrespondence(f,mutate(b,x=>x.chains[pairs[0].back].indices.reverse()),pairs[0],matches.find(x=>x.role===pairs[0].role&&x.copy===pairs[0].copy&&x.pitch_mm===pitch))
+  ]
+  for(const test of bad){try{test()}catch{rejected++}}
+  req(rejected===bad.length,'remesh negative control')
+  return {pitch,front:f,back:b,links,rejected}
+}
 const matchingRows=[]
 function draft(scale,chest,sa){
   const measurements={}
@@ -175,6 +250,7 @@ function draft(scale,chest,sa){
   for(const pitch of [0,-1,NaN]){try{matchedSeam(front,back,seamPairs[0],pitch)}catch{matchRejected++}}
   req(matchRejected===3,'invalid matching pitch accepted')
   matchingRows.push({scale,chest,sa,matchRejected,matches})
+  meshRows.push({scale,chest,sa,meshes:[5,10].map(pitch=>remesh(front,back,seamPairs,matches,pitch))})
   const armLength=lengthBounds(fh.segments[3]).mid+lengthBounds(bh.segments[3]).mid
   const neckLength=2*(lengthBounds(fh.segments[5]).mid+lengthBounds(bh.segments[5]).mid)
   const armGap=arm.length_mm-.95*armLength,neckGap=neck.length_mm-.95*neckLength
@@ -213,3 +289,14 @@ console.log('MATCHED_SEAM_RECEIPT_BEGIN')
 console.log(JSON.stringify({scope:'native donor seam geometry and independent arc-length correspondence; not stitched mesh boundary, cutline or physical sewing',
   cases:matchingRows.length,paired_discretizations:matchingRows.reduce((s,r)=>s+r.matches.length,0),analytic_controls:matchingControls(),rows:matchingRows}))
 console.log('MATCHED_SEAM_RECEIPT_END')
+
+req(meshRows.length===12&&meshRows.every(r=>r.meshes.length===2),'mesh DOE coverage')
+// Retain compact per-case counts and one complete witness for each pitch;
+// avoid printing enormous repeated native topology arrays into CI logs.
+const meshSummary=meshRows.map((r,j)=>({...r,meshes:r.meshes.map(m=>({pitch:m.pitch,rejected:m.rejected,
+  front:{vertices:m.front.vertices.length,faces:m.front.faces.length,area_error_mm2:m.front.area_error_mm2,curve_area_mm2:m.front.curve_area_mm2},
+  back:{vertices:m.back.vertices.length,faces:m.back.faces.length,area_error_mm2:m.back.area_error_mm2,curve_area_mm2:m.back.curve_area_mm2},
+  links:m.links,mesh_sha256:hash([m.front,m.back]),witness:j===0?{front:m.front,back:m.back}:null}))}))
+console.log('MATCHED_BOUNDARY_RECEIPT_BEGIN')
+console.log(JSON.stringify({scope:'native planar contour mesh with matched ordered boundary indices; no sewn topology or fit',cases:meshRows.length,rows:meshSummary}))
+console.log('MATCHED_BOUNDARY_RECEIPT_END')
