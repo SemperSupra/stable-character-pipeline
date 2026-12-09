@@ -352,7 +352,47 @@ function jacobianScreen(){
     return {method:c.method,hz:c.hz,iterations:c.iterations,order:c.order,inverse_masses:c.inverse_masses,peak_angular_delta_rad:d.peakAngular-c.peakAngular,peak_edge_delta:d.peakEdge-c.peakEdge,peak_speed_delta_m_s:d.peakSpeed-c.peakSpeed,peak_kinetic_delta:d.peakKinetic-c.peakKinetic};
   });
   const dynamics={claim:"synthetic fixed-step position projection; no physical material, calibrated energy conservation, self-contact or native fit",duration_s:duration,acceleration_m_s2:load,rest_points:heldRest,points_before:heldInput,hinges,structural_edges:structural,cases:dynamicCases,paired:dynamicPairs,rest_max_speed_m_s:restDynamic.map(x=>x.peakSpeed),multiplier_carry_mutant_final_delta_m:carryDelta};
-  return {time_integrated_strip:dynamics,heldout_coupling:heldout,coupled_strip:strip,claim:"analytic four-free-point signed dihedral gradient; isolated differential and small-step tests only, not a coupled cloth solver or physical fit",cases,invalid_rejected:rejected,sign_mutation_detected:true};
+  // Match constraint-projection count, not wall time: 48 sweeps over .2 s.
+  // Three clock/iteration allocations; frozen reference and held-out load.
+  const schedules=[[30,8],[60,4],[120,2]];
+  const equalLoads=[{id:"reference",a:load},{id:"heldout_oblique",a:[-2.1,1.7,-1.3]}];
+  const equalCases=[];
+  for(const method of ["pbd","xpbd"])for(const mass of [[1,.7,2,.5,1.3],[0,1,2,.5,1.5]])for(const order of ["forward","reverse"])for(const L of equalLoads)for(const [hz,iterations] of schedules){
+    const a=dynamic(heldInput,mass,method,hz,iterations,order,true,false,L.a);
+    const b=dynamic(heldInput,mass,method,hz,iterations,order,true,true,L.a);
+    const pr=maxdiff(a.points,b.points),vr=maxdiff(a.velocities,b.velocities);
+    const sweeps=a.steps*iterations,projections=sweeps*(hinges.length+structural.length);
+    let centroid=null;
+    if(mass.every(w=>w>0)){
+      // Independent discrete centroid recurrence; separate integration error
+      // from projection, which cannot change the free mass centroid.
+      let displacement=[0,0,0],velocity=[0,0,0];
+      for(let n=0;n<a.steps;n++){
+        const predicted=add(velocity,mul(L.a,1/hz));
+        displacement=add(displacement,mul(predicted,1/hz));
+        velocity=mul(predicted,retention(hz));
+      }
+      const M=mass.reduce((sum,w)=>sum+1/w,0);
+      const measured=mul(sum(a.points.map((x,i)=>mul(sub(x,heldInput[i]),1/mass[i]))),1/M);
+      centroid=norm(sub(measured,displacement));
+    }
+    if(sweeps!==48||projections!==432||pr>1e-7||vr>1e-5||a.peakAnchor>1e-12||(centroid!==null&&centroid>1e-10))throw Error("equal projection budget oracle");
+    if(L.id==="reference"&&hz!==60){
+      const old=dynamicCases.find(x=>x.method===method&&x.hz===hz&&x.iterations===iterations&&x.order===order&&x.coupled&&JSON.stringify(x.inverse_masses)===JSON.stringify(mass));
+      if(!old||maxdiff(a.points,old.points)!==0||maxdiff(a.velocities,old.velocities)!==0||a.peakEdge!==old.peakEdge||a.peakAngular!==old.peakAngular)throw Error("equal work historical replay");
+    }
+    equalCases.push({method,inverse_masses:mass,order,load:L.id,hz,iterations,sweeps,projections,...a,fd_position_error_m:pr,fd_velocity_error_m_s:vr,free_centroid_error_m:centroid});
+  }
+  const allocationContrasts=[];
+  for(const a of equalCases.filter(x=>x.hz===30))for(const hz of [60,120]){
+    const b=equalCases.find(x=>x.hz===hz&&x.method===a.method&&x.order===a.order&&x.load===a.load&&JSON.stringify(x.inverse_masses)===JSON.stringify(a.inverse_masses));
+    if(!b)throw Error("missing equal-work pair");
+    allocationContrasts.push({method:a.method,inverse_masses:a.inverse_masses,order:a.order,load:a.load,hz,peak_edge_delta:b.peakEdge-a.peakEdge,peak_angular_delta_rad:b.peakAngular-a.peakAngular,peak_speed_delta_m_s:b.peakSpeed-a.peakSpeed,peak_kinetic_delta:b.peakKinetic-a.peakKinetic,final_position_delta_m:maxdiff(a.points,b.points)});
+  }
+  const badBudget=dynamic(heldInput,[0,1,2,.5,1.5],"xpbd",60,2,"forward",true,false);
+  if(badBudget.steps*2===48||equalCases.length!==48||allocationContrasts.length!==32)throw Error("equal work coverage/control");
+  const equalWork={claim:"equal constraint projection count only, not equal runtime or physical material calibration; frozen reference and held-out constant load",duration_s:duration,schedules,loads:equalLoads,sweeps:48,projections:432,cases:equalCases,contrasts:allocationContrasts,unequal_budget_control_sweeps:badBudget.steps*2};
+  return {equal_work_clock:equalWork,time_integrated_strip:dynamics,heldout_coupling:heldout,coupled_strip:strip,claim:"analytic four-free-point signed dihedral gradient; isolated differential and small-step tests only, not a coupled cloth solver or physical fit",cases,invalid_rejected:rejected,sign_mutation_detected:true};
 }
 function cloth(){
   const cases=[];
