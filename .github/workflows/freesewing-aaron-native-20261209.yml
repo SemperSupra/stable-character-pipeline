@@ -1,4 +1,4 @@
-name: Native FreeSewing constrained interior mesher donor
+name: Native FreeSewing synchronized boundary grading
 on:
   pull_request:
     paths:
@@ -47,12 +47,12 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/gmsh-venv"
           "$RUNNER_TEMP/gmsh-venv/bin/python" -m pip install --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r research/freesewing-aaron-native-20261209/gmsh.lock.txt
           if ! "$RUNNER_TEMP/gmsh-venv/bin/python" -c 'import gmsh'; then
-            sudo apt-get -qq update
-            version="$(apt-cache policy libglu1-mesa | awk '/Candidate:/ {print $2; exit}')"
-            test -n "$version" && test "$version" != "(none)"
-            sudo apt-get -y -qq install --no-install-recommends "libglu1-mesa=$version"
+            timeout 90s sudo apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -qq update
+            timeout 120s sudo apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -y -qq install --no-install-recommends libglu1-mesa=9.0.2-1.1build1
           fi
           dpkg-query -W libglu1-mesa || true
           sha256sum research/freesewing-aaron-native-20261209/gmsh_quality.py research/freesewing-aaron-native-20261209/gmsh.lock.txt
           "$RUNNER_TEMP/gmsh-venv/bin/python" research/freesewing-aaron-native-20261209/gmsh_quality.py "$RUNNER_TEMP/aaron-full-receipt.jsonl"
+          sha256sum research/freesewing-aaron-native-20261209/synchronized_mesh.py
+          "$RUNNER_TEMP/gmsh-venv/bin/python" research/freesewing-aaron-native-20261209/synchronized_mesh.py "$RUNNER_TEMP/aaron-full-receipt.jsonl"
           rm -f "$RUNNER_TEMP/aaron-full-receipt.jsonl"
