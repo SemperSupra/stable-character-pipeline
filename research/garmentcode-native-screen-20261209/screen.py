@@ -68,7 +68,7 @@ def main():
         bad_input=False
     check(bad_input,"nonfinite input adverse control missed")
     deps=sorted((d.metadata.get("Name"),d.version,d.metadata.get("License-Expression") or
-                 (d.metadata.get("License") or "").splitlines()[0]) for d in md.distributions(path=["/deps"]))
+                 (d.metadata.get("License") or "").partition("\n")[0] or "UNKNOWN") for d in md.distributions(path=["/deps"]))
     print("RECEIPT_BEGIN")
     print(json.dumps({"scope":"actual upstream Panel/EdgeSeqFactory assembly, not body fit or simulation",
       "donor":"d449629979028123a5c4dc9e732a2ec19b7fce31","python":sys.version,"case_count":len(cases),"panel_count":2*len(cases),
