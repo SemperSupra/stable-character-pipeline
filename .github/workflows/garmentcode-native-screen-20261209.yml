@@ -33,17 +33,17 @@ jobs:
           git -C donor-src rev-parse HEAD
           test "$(git -C donor-src hash-object LICENSE)" = c35600839d01ba0f3f37be2d0f8754fa51e07598
           sha256sum research/garmentcode-native-screen-20261209/screen.py research/garmentcode-native-screen-20261209/requirements.txt donor-src/LICENSE
-          docker pull python:3.12.8-bookworm
-          image="$(docker image inspect python:3.12.8-bookworm --format '{{.Id}}')"
+          docker pull python@sha256:68ca65265c466f4b64f8ddab669e13bcba8d4ba77ec4c26658d36f2b9d1b1cad
+          image="$(docker image inspect python@sha256:68ca65265c466f4b64f8ddab669e13bcba8d4ba77ec4c26658d36f2b9d1b1cad --format '{{.Id}}')"
           echo "IMAGE_ID=$image" >> "$GITHUB_ENV"
           docker image inspect "$image" --format '{{json .RepoDigests}}'
           mkdir -p "$RUNNER_TEMP/garment-wheels" "$RUNNER_TEMP/garment-deps"
-          docker run --rm --cap-drop=ALL --security-opt no-new-privileges \
+          docker run --rm --cap-drop=ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD/research/garmentcode-native-screen-20261209/requirements.txt:/requirements.txt:ro" \
             -v "$RUNNER_TEMP/garment-wheels:/wheels" \
             "$image" python -m pip download --only-binary=:all: --no-deps -r /requirements.txt -d /wheels
           sha256sum "$RUNNER_TEMP/garment-wheels/"*
-          docker run --rm --network=none --cap-drop=ALL --security-opt no-new-privileges \
+          docker run --rm --network=none --cap-drop=ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD/research/garmentcode-native-screen-20261209/requirements.txt:/requirements.txt:ro" \
             -v "$RUNNER_TEMP/garment-wheels:/wheels:ro" \
             -v "$RUNNER_TEMP/garment-deps:/deps" \
