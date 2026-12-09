@@ -1,6 +1,7 @@
 import { Aaron } from '@freesewing/aaron'
 import { pluginTheme } from '@freesewing/plugin-theme'
 import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { req, hash, base, dist, pxy, signedArea, integralArea, flatten, extract, triangulate } from './semantic.mjs'
 const eq=(a,b)=>dist(a,b)<1e-7
 const names=['fold','hem','side','armhole','shoulder','neck']
@@ -36,7 +37,8 @@ function expanded(half){
   req(Math.abs(doubledArea-polygonArea)<Math.max(1,.0005*doubledArea),'unfolded curve mesh area')
   const expected=2*chain.reduce((s,p)=>s+lengthBounds(p).mid,0)
   req(expected>=lo-.02&&expected<=hi+.02,'expanded perimeter oracle')
-  const semantic=[...names.slice(1).map(role=>({copy:'original',role})),...names.slice(1).reverse().map(role=>({copy:'mirrored',role}))]
+  const landmarks={hem:['foldHem','hem'],side:['hem','armhole'],armhole:['armhole','strapRight'],shoulder:['strapRight','strapLeft'],neck:['strapLeft','foldNeck']}
+  const semantic=[...names.slice(1).map(role=>({copy:'original',role,landmarks:landmarks[role]})),...names.slice(1).reverse().map(role=>({copy:'mirrored',role,landmarks:landmarks[role].slice().reverse()}))]
   return {segments:full,semantic,vertices:poly,faces:mesh.tri,half_area_mm2:halfArea,area_mm2:doubledArea,
     polygon_area_mm2:polygonArea,perimeter_bounds_mm:[lo,hi],mesh_area_mm2:mesh.area}
 }
@@ -55,13 +57,15 @@ function pairMetrics(front,back,role,copy){
   req(a>=0&&b>=0,'missing semantic pair')
   const l=lengthBounds(front.segments[a]),r=lengthBounds(back.segments[b])
   return {role,copy,front:a,back:b,front_mm:l.mid,back_mm:r.mid,absolute_gap_mm:Math.abs(l.mid-r.mid),
-    endpoint_map:'reverse_boundary_parameter',screen:'CANDIDATE_ONLY'}
+    endpoint_map:'same_landmark_parameter',front_landmarks:front.semantic[a].landmarks,back_landmarks:back.semantic[b].landmarks,screen:'CANDIDATE_ONLY'}
 }
 function validatePair(p,f,b){
   req(['side','shoulder'].includes(p.role)&&['original','mirrored'].includes(p.copy),'invalid pair semantics')
   req(f.semantic[p.front]?.role===p.role&&b.semantic[p.back]?.role===p.role&&
       f.semantic[p.front].copy===p.copy&&b.semantic[p.back].copy===p.copy,'wrong segment identity')
-  req(p.endpoint_map==='reverse_boundary_parameter','missing explicit orientation')
+  req(p.endpoint_map==='same_landmark_parameter','wrong landmark parameter direction')
+  const a=f.semantic[p.front].landmarks,z=b.semantic[p.back].landmarks
+  req(JSON.stringify(a)===JSON.stringify(z)&&JSON.stringify(p.front_landmarks)===JSON.stringify(a)&&JSON.stringify(p.back_landmarks)===JSON.stringify(z),'endpoint landmark mismatch')
 }
 function draft(scale,chest,sa){
   const measurements={}
@@ -93,8 +97,8 @@ function draft(scale,chest,sa){
   }
   let negative=0
   const p=seamPairs[0]
-  for(const bad of [{...p,back:back.semantic.findIndex(s=>s.role==='shoulder'&&s.copy===p.copy)},{...p,endpoint_map:'unknown'}]){try{validatePair(bad,front,back)}catch{negative++}}
-  req(negative===2,'semantic pair negative')
+  for(const bad of [{...p,back:back.semantic.findIndex(s=>s.role==='shoulder'&&s.copy===p.copy)},{...p,endpoint_map:'reverse_boundary_parameter'},{...p,back_landmarks:p.back_landmarks.slice().reverse()}]){try{validatePair(bad,front,back)}catch{negative++}}
+  req(negative===3,'semantic pair negative')
   return {scale,chest,sa,serialized_bytes:Buffer.byteLength(encoded),geometry_sha256:hash(decoded),negative,
     front:{vertices:front.vertices.length,triangles:front.faces.length,half_area_mm2:front.half_area_mm2,area_mm2:front.area_mm2,polygon_area_mm2:front.polygon_area_mm2},
     back:{vertices:back.vertices.length,triangles:back.faces.length,half_area_mm2:back.half_area_mm2,area_mm2:back.area_mm2,polygon_area_mm2:back.polygon_area_mm2},
@@ -105,5 +109,5 @@ for(const scale of [.9,1,1.1])for(const chest of [.96,1.04])for(const sa of [0,1
 const lock=readFileSync(new URL('./package-lock.json',import.meta.url),'utf8')
 console.log('FOLD_RECEIPT_BEGIN')
 console.log(JSON.stringify({scope:'native half seam expansion, explicit candidate correspondence, internal canonical geometry roundtrip; not cutline or physical fit',cases:rows.length,full_panels:rows.length*2,
-  negative_controls:rows.reduce((s,r)=>s+r.negative,0),rows,lock_sha256:hash(lock)}))
+  negative_controls:rows.reduce((s,r)=>s+r.negative,0),rows,lock_sha256:createHash('sha256').update(lock).digest('hex')}))
 console.log('FOLD_RECEIPT_END')
