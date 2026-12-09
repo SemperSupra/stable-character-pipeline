@@ -45,13 +45,12 @@ jobs:
             "$RUNNER_TEMP/rational-clock-demo" -manifest "$manifest" -wav "$wav" \
               -expected-source-id "mock_${mode}_source" -expected-version synthetic_v0 \
               -expected-sha256 "$sha" > "$RUNNER_TEMP/$mode.rational.json"
-            python3 rationalrdte/oracle.py "$manifest" "$RUNNER_TEMP/$mode.rational.json" "$wav"
-            python3 rationalrdte/oracle_contract_test.py "$manifest" "$RUNNER_TEMP/$mode.rational.json" "$wav"
-            # Python -O removes assert statements; the oracle must instead hard-stop.
-            if python3 -O rationalrdte/oracle.py "$manifest" "$RUNNER_TEMP/$mode.rational.json" "$wav" > "$RUNNER_TEMP/r11a-optimized.log" 2>&1; then
-              echo 'ERROR: optimized Python silently bypassed clock checks'; exit 1
-            fi
-            grep -q 'optimized Python disables oracle evidence checks' "$RUNNER_TEMP/r11a-optimized.log"
+            for entry in oracle.py oracle_contract_test.py; do
+              python3 "rationalrdte/$entry" "$manifest" "$RUNNER_TEMP/$mode.rational.json" "$wav" | tee "$RUNNER_TEMP/r11a-normal.log"
+              python3 -O "rationalrdte/$entry" "$manifest" "$RUNNER_TEMP/$mode.rational.json" "$wav" | tee "$RUNNER_TEMP/r11a-optimized.log"
+              cmp "$RUNNER_TEMP/r11a-normal.log" "$RUNNER_TEMP/r11a-optimized.log"
+            done
+            echo PASS_R11A_BOTH_ENTRYPOINTS_OPTIMIZED_PARITY
           done
           sha="$(sha256sum "$RUNNER_TEMP/r11-mock/post.wav" | cut -d' ' -f1)"
           if "$RUNNER_TEMP/rational-clock-demo" -manifest "$RUNNER_TEMP/r11-mock/post.json" \
