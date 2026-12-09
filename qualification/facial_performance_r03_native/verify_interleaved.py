@@ -53,6 +53,79 @@ def objective_controls():
         raise RuntimeError("INVALID_OBJECTIVE_ACCEPTED")
     return 4
 
+# Frozen perturbations of the existing witness, NOT additional native poses.
+# Cross axis scale with a prop-clock delay on the existing observed grid.
+STRESS_VARIANTS=(
+    ("width_depth_height",(1.10,.94,1.08),0),
+    ("prop_delay",(1.,1.,1.),1000),
+    ("combined",(1.10,.94,1.08),1000),
+)
+
+def stress_sample(sample,delay):
+    need(type(sample) is int and sample in FINE and type(delay) is int and 0<=delay<=FINE[-1] and delay%250==0,"STRESS_CLOCK")
+    return max(FINE[0],sample-delay)
+
+def stress_transform(baseline,corrected,scale):
+    need(len(scale)==3 and all(type(x) in (int,float) and math.isfinite(x) and x>0 for x in scale),"STRESS_SCALE")
+    need(len(baseline)==len(corrected)>0,"STRESS_POINTS")
+    if tuple(scale)==(1.,1.,1.):
+        return baseline,corrected
+    center=[math.fsum(v[k] for v in baseline)/len(baseline) for k in range(3)]
+    def transform(points):
+        return [[center[k]+scale[k]*(v[k]-center[k]) for k in range(3)] for v in points]
+    return transform(baseline),transform(corrected)
+
+def stress_controls():
+    base=[[1.,2.,3.],[3.,4.,5.]]
+    corrected=[[1.5,2.,3.],[3.,4.,5.]]
+    need(stress_transform(base,corrected,(1.,1.,1.))==(base,corrected),"STRESS_IDENTITY")
+    b,c=stress_transform(base,corrected,(2.,1.,1.))
+    need(b==[[0.,2.,3.],[4.,4.,5.]] and c[0]==[1.,2.,3.],"STRESS_COMMON_CENTER")
+    need(stress_sample(0,1000)==0 and stress_sample(1250,1000)==250 and stress_sample(FINE[-1],1000)==94500,"STRESS_ENDPOINT")
+    bad=[lambda:stress_sample(250,1),lambda:stress_sample(250,-250),lambda:stress_sample(95750,0),
+         lambda:stress_transform(base,corrected,(0.,1.,1.)),lambda:stress_transform(base,corrected,(float("nan"),1.,1.))]
+    for test in bad:
+        try: test()
+        except ValueError: continue
+        raise RuntimeError("INVALID_STRESS_CONTROL_ACCEPTED")
+    return len(bad)
+
+def stress_screen(f,edges,triangles,hulls,bounds):
+    variants=[]
+    for name,scale,delay in STRESS_VARIANTS:
+        rows=[]
+        cache={}
+        for m,i in FACTORS:
+            total=Counter()
+            original=Counter()
+            peak_speed=0.
+            peak_strain=0.
+            previous=None
+            for sample in FINE:
+                row=f[(m,i,sample)]
+                b,c=stress_transform(row["baseline"],row["corrected"],scale)
+                prop_sample=stress_sample(sample,delay)
+                hull=hulls[prop_sample]; box=bounds[prop_sample]
+                if sample not in cache:
+                    cache[sample]=triangle_screen(b,triangles,hull,box)
+                original.update(cache[sample])
+                total.update(triangle_screen(c,triangles,hull,box))
+                displacement=[tuple(x-y for x,y in zip(a,z)) for a,z in zip(c,b)]
+                if previous is not None:
+                    peak_speed=max(peak_speed,max(math.dist(a,z) for a,z in zip(displacement,previous))*192.)
+                previous=displacement
+                strain=[abs(math.dist(c[a],c[z])/length-1.) for a,z in edges if (length:=math.dist(b[a],b[z]))>1e-8]
+                need(bool(strain) and all(math.isfinite(x) for x in strain),"STRESS_EDGE")
+                peak_strain=max(peak_strain,max(strain))
+            rows.append({"id":m+"/"+i,"triangle_samples":total["triangle_samples"],"affected_poses":total["frames"],
+                         "baseline_triangle_samples":original["triangle_samples"],"baseline_affected_poses":original["frames"],
+                         "peak_correction_speed_m_s":peak_speed,"peak_relative_edge_change":peak_strain})
+        variants.append({"id":name,"axis_scale":scale,"prop_delay_ticks":delay,"clamped_pose_count":sum(s<delay for s in FINE),
+                         "objectives":rows,"dominance":pareto(rows)})
+    need(len(variants)==3 and all(len(v["objectives"])==6 for v in variants),"STRESS_COVERAGE")
+    return {"scope":"frozen numerical perturbations of exported native geometry only; no new native morphology, activity or physical contact",
+            "source_clock_hz":48000,"pose_stride_ticks":250,"variants":variants,"negative_controls":stress_controls(),"treatment_selected":False}
+
 def controls():
     f=(("hard","linear"),)
     rows=[dict(mode="hard",interpolation="linear",sample=s) for s in FINE]
@@ -67,6 +140,7 @@ def controls():
         except ValueError: continue
         raise RuntimeError("INVALID_INTERLEAVED_CONTROL_ACCEPTED")
     objective_controls()
+    stress_controls()
     return len(bad)
 
 def verify(root):
@@ -175,7 +249,7 @@ def verify(root):
                            "peak_correction_speed_m_s":peak_speed,"peak_relative_edge_change":peak_strain})
         out.append({"mode":m,"interpolation":i,**groups,"midpoint_hits_between_clear_endpoints":new_only,
                     "midpoint_clear_between_hit_endpoints":missed_mid})
-    return {"paired_objective_screen":{"scope":"one synthetic fixture, sampled clock only; no held-out morphology or treatment selection","objectives":objectives,"dominance":pareto(objectives),"strain_replay_max_residual":max_strain_residual,"negative_controls":objective_controls(),"treatment_selected":False},"schema":"scp.r03.independent_interleaved.v0","bindings":{"coarse_packet":digest(cp_raw),"coarse_vertices":digest(cw_raw),"coarse_observer":digest(sr_raw),"fine_packet":digest(fp_raw),"fine_vertices":digest(fw_raw)},
+    return {"frozen_proxy_stress_screen":stress_screen(f,edges,triangles,hulls,bounds),"paired_objective_screen":{"scope":"one synthetic fixture, sampled clock only; no held-out morphology or treatment selection","objectives":objectives,"dominance":pareto(objectives),"strain_replay_max_residual":max_strain_residual,"negative_controls":objective_controls(),"treatment_selected":False},"schema":"scp.r03.independent_interleaved.v0","bindings":{"coarse_packet":digest(cp_raw),"coarse_vertices":digest(cw_raw),"coarse_observer":digest(sr_raw),"fine_packet":digest(fp_raw),"fine_vertices":digest(fw_raw)},
             "poses":len(FINE),"coincident_rows":len(c),"interleaved_rows":len(f),"midpoint_poses":len(MID),
             "max_speed_residual_m_s":max_speed_residual,"summary":out,"physical_contact":"UNKNOWN",
             "physical_or_activity_acceptance":False,"continuous_time_collision_freedom":"UNKNOWN"}
