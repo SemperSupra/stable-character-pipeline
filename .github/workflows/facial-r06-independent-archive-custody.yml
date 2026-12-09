@@ -1,0 +1,61 @@
+name: Facial R06 independently verify archived native morphology evidence
+on:
+  pull_request:
+    paths:
+      - "qualification/facial_r06_archive_verifier/**"
+      - ".github/workflows/facial-r06-independent-archive-custody.yml"
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: facial-r06-archive-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  artifact-audit-source-negatives:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Python source and independent hostile archive controls
+        shell: bash
+        working-directory: qualification/facial_r06_archive_verifier
+        run: |
+          set -euo pipefail
+          python3 -m py_compile audit.py test_audit.py
+          python3 -m unittest -v test_audit.py
+  original-provider-exact-archive-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Download five immutable public-original exact-run ZIPs without unzipping
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/r06-audit"
+          for artifact in 16270098231 16270577837 16270588686 16271366386 16271545914; do
+            curl --fail --location --silent --show-error --retry 2 --connect-timeout 15 --max-time 180 \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/SemperSupra/stable-character-pipeline/actions/artifacts/${artifact}/zip" \
+              -o "$RUNNER_TEMP/r06-audit/${artifact}.zip"
+            test -s "$RUNNER_TEMP/r06-audit/${artifact}.zip"
+          done
+      - name: Recompute archive SHA256/CRC, original source controls and 24 Pareto rows independently
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 qualification/facial_r06_archive_verifier/audit.py --archives "$RUNNER_TEMP/r06-audit" --out "$RUNNER_TEMP/r06-archive-audit.json"
+          sha256sum "$RUNNER_TEMP/r06-archive-audit.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: r06-original-archive-independent-cas-crc-receipt
+          path: ${{ runner.temp }}/r06-archive-audit.json
+          retention-days: 2
+          if-no-files-found: warn
