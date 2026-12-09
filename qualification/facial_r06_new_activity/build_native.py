@@ -77,7 +77,7 @@ def skin_to_jaw(obj):
  bpy.ops.object.select_all(action="DESELECT");obj.select_set(True);bpy.context.view_layer.objects.active=obj
  bpy.ops.object.transform_apply(location=True,rotation=True,scale=True)
  vg=obj.vertex_groups.new(name="jaw");vg.add(list(range(len(obj.data.vertices))),1.,"REPLACE")
- mod=obj.modifiers.new(name="R06_RealSkin","ARMATURE");mod.object=rig
+ mod=obj.modifiers.new(name="R06_RealSkin",type="ARMATURE");mod.object=rig
  return obj
 lower=skin_to_jaw(blob("R06_LowerJaw",(0,-.29,face_z-.32),(.32,.28,.25),skin))
 lowerlip=skin_to_jaw(blob("R06_LowerLip",(0,-.505,face_z-.165),(.26,.09,.055),lipmat))
