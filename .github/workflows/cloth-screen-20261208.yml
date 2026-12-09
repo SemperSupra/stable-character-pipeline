@@ -47,3 +47,9 @@ jobs:
           set -euo pipefail
           sha256sum research/cloth-screen-20261208/centroid_clock.py
           python3 research/cloth-screen-20261208/centroid_clock.py
+      - name: Independent elastic oscillator clock oracle
+        if: matrix.lane == 'cloth'
+        run: |
+          set -euo pipefail
+          sha256sum research/cloth-screen-20261208/elastic_clock.py
+          python3 research/cloth-screen-20261208/elastic_clock.py
