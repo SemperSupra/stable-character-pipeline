@@ -1,0 +1,31 @@
+name: R080 additional community pack census
+on:
+  pull_request:
+    paths:
+      - 'research/r080-community-assets/extended_*'
+      - '.github/workflows/r080-additional-community-packs.yml'
+permissions:
+  contents: read
+jobs:
+  census:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [controls, dress01, skirts01, suits01]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify native source and run bounded census
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          cd research/r080-community-assets
+          sha256sum audit.py extended_census.py
+          if [ "$LANE" = controls ]; then python3 -m unittest -v test_audit; fi
+          if [ "$LANE" = controls ]; then python3 extended_census.py controls; else python3 extended_census.py "replay:$LANE"; fi

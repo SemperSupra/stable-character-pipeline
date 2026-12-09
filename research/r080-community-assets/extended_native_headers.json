@@ -1,0 +1,379 @@
+{
+  "suits01": {
+    "native_run": 48271190008,
+    "job": 148189202379,
+    "archive_sha256": "2b1d8676f3863b188e9eea98c1d8f234543d54c440e791d92b819f8ee1861f19",
+    "archive_bytes": 42624017,
+    "rows": [
+      {
+        "path": "clothes/toigo_female_double-breasted_suit/toigo_female_double-breasted_suit.mhclo",
+        "sha256": "87b9b5499c67904338fe2ac271977dccabb3e603e3d2a5f90a62a633d5504913",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_female_suit/toigo_female_suit.mhclo",
+        "sha256": "60c5e83133dbca9419e383b34d8354c3b2276890e94cafac4347ecfd7c1969bf",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_female_suit_2/toigo_female_suit_2.mhclo",
+        "sha256": "3156c2113c18028dd8d12f3d4ad77b29008cd982a444f86f5d18be003240929c",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_male_double-breasted_suit/toigo_male_double-breasted_suit.mhclo",
+        "sha256": "f2a801dcdc36add906e5ec86712007059d6a799585a4434eefab2a10521293f7",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_male_suit_3/toigo_male_suit_3.mhclo",
+        "sha256": "e5457dffafce4a5f44e179278c712e64a040b5e5e3aa41f15ed8100be5694c01",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_male_suit_tie_and_jacket/toigo_male_suit_tie_and_jacket.mhclo",
+        "sha256": "7f927081c996cf42014ed2c78b9f10914740c7503eeaf9e176df0fc250dc2803",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_suit_with_dinner_jacket/toigo_suit_with_dinner_jacket.mhclo",
+        "sha256": "ef83aa8df98402e5523d67c1557dcaa301e2dc8d168f77cfd6561f3e22a53d00",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_suit_with_jacket_and_bowtie/toigo_suit_with_jacket_and_bowtie.mhclo",
+        "sha256": "ec88fc4b60531e0c601bd0f553576f32d54b49821990aae0f3f23391af65ba1c",
+        "license_headers": [
+          "# license CC0"
+        ]
+      }
+    ],
+    "r080_checks": {
+      "admission": "HOLD_PER_FILE_LICENSE_VALIDATION",
+      "candidate_license_headers": {
+        "toigo_female_double-breasted_suit": [
+          "# license CC0"
+        ],
+        "toigo_female_suit": [
+          "# license CC0"
+        ],
+        "toigo_female_suit_2": [
+          "# license CC0"
+        ],
+        "toigo_male_double-breasted_suit": [
+          "# license CC0"
+        ],
+        "toigo_male_suit_3": [
+          "# license CC0"
+        ],
+        "toigo_male_suit_tie_and_jacket": [
+          "# license CC0"
+        ],
+        "toigo_suit_with_dinner_jacket": [
+          "# license CC0"
+        ],
+        "toigo_suit_with_jacket_and_bowtie": [
+          "# license CC0"
+        ]
+      },
+      "catalog_vs_embedded_license_conflicts": [],
+      "expanded_bytes": 50884212,
+      "file_count": 57,
+      "license_conflict_hold": false,
+      "mhclo_count": 8,
+      "per_file_license_admitted": false,
+      "sample_mhclo_paths": [
+        "clothes/toigo_female_double-breasted_suit/toigo_female_double-breasted_suit.mhclo",
+        "clothes/toigo_female_suit/toigo_female_suit.mhclo",
+        "clothes/toigo_female_suit_2/toigo_female_suit_2.mhclo",
+        "clothes/toigo_male_double-breasted_suit/toigo_male_double-breasted_suit.mhclo",
+        "clothes/toigo_male_suit_3/toigo_male_suit_3.mhclo",
+        "clothes/toigo_male_suit_tie_and_jacket/toigo_male_suit_tie_and_jacket.mhclo",
+        "clothes/toigo_suit_with_dinner_jacket/toigo_suit_with_dinner_jacket.mhclo",
+        "clothes/toigo_suit_with_jacket_and_bowtie/toigo_suit_with_jacket_and_bowtie.mhclo"
+      ],
+      "selected_asset_present": {
+        "toigo_female_suit": true,
+        "toigo_male_suit_3": true
+      }
+    }
+  },
+  "skirts01": {
+    "native_run": 48271190008,
+    "job": 148189202824,
+    "archive_sha256": "293fa0c15e28e8dcea8dfff20cae31aa4b0d1268a6e6ba0a53a92ebb0f36c882",
+    "archive_bytes": 29554534,
+    "rows": [
+      {
+        "path": "clothes/frankyaye_mini_skirt_01/frankyaye_mini_skirt_01.mhclo",
+        "sha256": "1371920e0f8850b4bea413bddd4ba1621409c230f1365743e1928246db5f1be0",
+        "license_headers": [
+          "# license AGPL3 (see also http://www.makehuman.org/doc/node/external_tools_license.html)"
+        ]
+      },
+      {
+        "path": "clothes/frankyaye_mini_skirt_02/frankyaye_mini_skirt_02.mhclo",
+        "sha256": "25c83a5c68d79b2a7e8b42b62e4855eeb702ddff04c9e0e8526752c8fa088d52",
+        "license_headers": [
+          "# license AGPL3 (see also http://www.makehuman.org/doc/node/external_tools_license.html)"
+        ]
+      },
+      {
+        "path": "clothes/toigo_long_full_skirt/toigo_long_full_skirt.mhclo",
+        "sha256": "29ee266a19f81b4d5159782ed652b5df5574d0ace240112d1fea63b643a28dd4",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_skirt_with_lace_ruffle/toigo_skirt_with_lace_ruffle.mhclo",
+        "sha256": "d8650bbb06adb94d5c73453fe4c7079a17161b0fdd442c829a739aa0876610ed",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_tiered_mini_skirt/toigo_tiered_mini_skirt.mhclo",
+        "sha256": "48fdcaedcbbfdf49c023818bc765ae2fb1054bc3db45bb15c88e965e4c6204bd",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_tiered_skirt/toigo_tiered_skirt.mhclo",
+        "sha256": "cab11bb05f906156ad571f8cccc03f73ea78212a0376e1b6e8f369e4a909245b",
+        "license_headers": [
+          "# license CC0"
+        ]
+      }
+    ],
+    "r080_checks": {
+      "admission": "HOLD_CATALOG_VS_EMBEDDED_LICENSE",
+      "candidate_license_headers": {
+        "frankyaye_mini_skirt_01": [
+          "# license AGPL3 (see also http://www.makehuman.org/doc/node/external_tools_license.html)"
+        ],
+        "frankyaye_mini_skirt_02": [
+          "# license AGPL3 (see also http://www.makehuman.org/doc/node/external_tools_license.html)"
+        ],
+        "toigo_long_full_skirt": [
+          "# license CC0"
+        ],
+        "toigo_skirt_with_lace_ruffle": [
+          "# license CC0"
+        ],
+        "toigo_tiered_mini_skirt": [
+          "# license CC0"
+        ],
+        "toigo_tiered_skirt": [
+          "# license CC0"
+        ]
+      },
+      "catalog_vs_embedded_license_conflicts": [
+        "frankyaye_mini_skirt_01",
+        "frankyaye_mini_skirt_02"
+      ],
+      "expanded_bytes": 32146209,
+      "file_count": 34,
+      "license_conflict_hold": true,
+      "mhclo_count": 6,
+      "per_file_license_admitted": false,
+      "sample_mhclo_paths": [
+        "clothes/frankyaye_mini_skirt_01/frankyaye_mini_skirt_01.mhclo",
+        "clothes/frankyaye_mini_skirt_02/frankyaye_mini_skirt_02.mhclo",
+        "clothes/toigo_long_full_skirt/toigo_long_full_skirt.mhclo",
+        "clothes/toigo_skirt_with_lace_ruffle/toigo_skirt_with_lace_ruffle.mhclo",
+        "clothes/toigo_tiered_mini_skirt/toigo_tiered_mini_skirt.mhclo",
+        "clothes/toigo_tiered_skirt/toigo_tiered_skirt.mhclo"
+      ],
+      "selected_asset_present": {
+        "toigo_long_full_skirt": true,
+        "toigo_tiered_skirt": true
+      }
+    }
+  },
+  "dress01": {
+    "native_run": 48271190008,
+    "job": 148189203026,
+    "archive_sha256": "f49ba54a3c93acd3c3307cc5a96cfc65daf8abfed9212a7e580791d821c9e93a",
+    "archive_bytes": 46598791,
+    "rows": [
+      {
+        "path": "clothes/aethelraed_flapper_dress/aethelraed_flapper_dress.mhclo",
+        "sha256": "39147be04b4e70ef401c2c24db99956530dac5a697c78112818b8ed97b2e1b6e",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/mindfront_kimono/mindfront_kimono.mhclo",
+        "sha256": "c1c736e8449f65d19e408b43fa5ab20106deedfa9d5563952dbbf1f9519c8f1f",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_bodice_dress_with_lace_ruffle_skirt/toigo_bodice_dress_with_lace_ruffle_skirt.mhclo",
+        "sha256": "f49359f662fb69891ba19280ad5d59724b914b755f7c772fcb1f1ab6401cfcef",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_camisole_dress_with_full_skirt/toigo_camisole_dress_with_full_skirt.mhclo",
+        "sha256": "be6932ff7c09e7b5ef74c6b3575485265b20996f791729c363df089979aade2f",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_cut_out_dress/toigo_cut_out_dress.mhclo",
+        "sha256": "71cedf6a1e0dc49125951d62584b4cf47e09182a21fc3908ef847e82447e7841",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_dress_with_tiered_skirt/toigo_dress_with_tiered_skirt.mhclo",
+        "sha256": "cfe1e93603f745d3afa96d6571c62f6188388a72b4c965c5dfff4d59584e5d17",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_halter_dress_knee_length/toigo_halter_dress_knee_length.mhclo",
+        "sha256": "043447253bdb06272eb2565cc7fb484f5cf1c010d0e251314135b72287a5c374",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_halter_dress_midi/toigo_halter_dress_midi.mhclo",
+        "sha256": "1ab5986d058dd9a0dc6872f24ef8a47aa171835db8a0dab67c4d8ba97e9da0df",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_halter_dress_with_fluted_skirt/toigo_halter_dress_with_fluted_skirt.mhclo",
+        "sha256": "3325e36d35ff7e6413c772eddbd23923277963bcab4a9c123dcb42398ef12b62",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_keyhole_neck_dress/toigo_keyhole_neck_dress.mhclo",
+        "sha256": "c167b8e68fd4d837f2e6b94b803a08111d6ee6866809adc2ac703e5b7bc87d18",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_shift_dress/toigo_shift_dress.mhclo",
+        "sha256": "fb6587b7775b6fc11251772117c6e16f4f78c43b5987d69d560df32d648d8bff",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/toigo_strapless_ruffle_top_dress/toigo_strapless_ruffle_top_dress.mhclo",
+        "sha256": "5afaef4141fd2272e09003d1d3718893471cb88de91772e6e215eaed41adb112",
+        "license_headers": [
+          "# license CC0"
+        ]
+      },
+      {
+        "path": "clothes/wdg_mycenaean_tunic/wdg_mycenaean_tunic.mhclo",
+        "sha256": "08cbe26da9933317eea77d34ae1cf781be94896025091d8f14db36a4a4f00c29",
+        "license_headers": [
+          "# license AGPL3 (see also http://www.makehuman.org/doc/node/external_tools_license.html)"
+        ]
+      }
+    ],
+    "r080_checks": {
+      "admission": "HOLD_CATALOG_VS_EMBEDDED_LICENSE",
+      "candidate_license_headers": {
+        "aethelraed_flapper_dress": [
+          "# license CC0"
+        ],
+        "mindfront_kimono": [
+          "# license CC0"
+        ],
+        "toigo_bodice_dress_with_lace_ruffle_skirt": [
+          "# license CC0"
+        ],
+        "toigo_camisole_dress_with_full_skirt": [
+          "# license CC0"
+        ],
+        "toigo_cut_out_dress": [
+          "# license CC0"
+        ],
+        "toigo_dress_with_tiered_skirt": [
+          "# license CC0"
+        ],
+        "toigo_halter_dress_knee_length": [
+          "# license CC0"
+        ],
+        "toigo_halter_dress_midi": [
+          "# license CC0"
+        ],
+        "toigo_halter_dress_with_fluted_skirt": [
+          "# license CC0"
+        ],
+        "toigo_keyhole_neck_dress": [
+          "# license CC0"
+        ],
+        "toigo_shift_dress": [
+          "# license CC0"
+        ],
+        "toigo_strapless_ruffle_top_dress": [
+          "# license CC0"
+        ],
+        "wdg_mycenaean_tunic": [
+          "# license AGPL3 (see also http://www.makehuman.org/doc/node/external_tools_license.html)"
+        ]
+      },
+      "catalog_vs_embedded_license_conflicts": [
+        "wdg_mycenaean_tunic"
+      ],
+      "expanded_bytes": 53811083,
+      "file_count": 68,
+      "license_conflict_hold": true,
+      "mhclo_count": 13,
+      "per_file_license_admitted": false,
+      "sample_mhclo_paths": [
+        "clothes/aethelraed_flapper_dress/aethelraed_flapper_dress.mhclo",
+        "clothes/mindfront_kimono/mindfront_kimono.mhclo",
+        "clothes/toigo_bodice_dress_with_lace_ruffle_skirt/toigo_bodice_dress_with_lace_ruffle_skirt.mhclo",
+        "clothes/toigo_camisole_dress_with_full_skirt/toigo_camisole_dress_with_full_skirt.mhclo",
+        "clothes/toigo_cut_out_dress/toigo_cut_out_dress.mhclo",
+        "clothes/toigo_dress_with_tiered_skirt/toigo_dress_with_tiered_skirt.mhclo",
+        "clothes/toigo_halter_dress_knee_length/toigo_halter_dress_knee_length.mhclo",
+        "clothes/toigo_halter_dress_midi/toigo_halter_dress_midi.mhclo",
+        "clothes/toigo_halter_dress_with_fluted_skirt/toigo_halter_dress_with_fluted_skirt.mhclo",
+        "clothes/toigo_keyhole_neck_dress/toigo_keyhole_neck_dress.mhclo",
+        "clothes/toigo_shift_dress/toigo_shift_dress.mhclo",
+        "clothes/toigo_strapless_ruffle_top_dress/toigo_strapless_ruffle_top_dress.mhclo",
+        "clothes/wdg_mycenaean_tunic/wdg_mycenaean_tunic.mhclo"
+      ],
+      "selected_asset_present": {
+        "mindfront_kimono": true,
+        "toigo_shift_dress": true
+      }
+    }
+  }
+}
