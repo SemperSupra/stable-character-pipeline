@@ -56,6 +56,66 @@ function clothCase(method, hz, iterations, collision, floor, n=6, clockNormalize
   }
   return {method,hz,iterations,collision,floor,n,penetration_m:penetration,max_edge_strain:strain,anchor_error_m:anchor,center_z_m:p[Math.floor(n/2)*n+Math.floor(n/2)][2],...(profile===null?{}:{familyStrain,edgeCounts:Object.fromEntries(["structural","shear","bend"].map(k=>[k,edges.filter(e=>e[3]===k).length]))})};
 }
+function hingeScreen(){
+  // Restricted four-point hinge: three fixed points and one movable tip.
+  // Exact angular coordinate, not a four-free-vertex cloth constitutive model.
+  const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0), add=(a,b)=>a.map((x,i)=>x+b[i]), sub=(a,b)=>a.map((x,i)=>x-b[i]), mul=(a,s)=>a.map(x=>x*s);
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const norm=a=>Math.hypot(...a), unit=a=>{const n=norm(a);if(!Number.isFinite(n)||n<1e-10)throw Error("degenerate hinge");return mul(a,1/n);};
+  const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
+  const rotate=(v,u,a)=>add(add(mul(v,Math.cos(a)),mul(cross(u,v),Math.sin(a))),mul(u,dot(u,v)*(1-Math.cos(a))));
+  function geometry(points){
+    if(!Array.isArray(points)||points.length!==4||!points.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)))throw Error("invalid hinge points");
+    const [o,b,c,d]=points, u=unit(sub(b,o)), v=sub(c,o), q=sub(d,o), radial=sub(q,mul(u,dot(q,u))), n0=unit(cross(u,v)), n1=unit(cross(u,q));
+    return {u, radius:norm(radial), angle:Math.atan2(dot(u,cross(n0,n1)),dot(n0,n1))};
+  }
+  function solve(points,method,hz,iterations,compliance,rest,invMass){
+    if(!["pbd","xpbd"].includes(method)||!Number.isFinite(hz)||hz<=0||!Number.isInteger(iterations)||iterations<1||iterations>64||!Number.isFinite(compliance)||compliance<=0||!Number.isFinite(rest)||!Number.isFinite(invMass)||invMass<=0)throw Error("invalid hinge configuration");
+    const p=points.map(v=>Array.isArray(v)?v.slice():v), g=geometry(p), w=invMass/(g.radius*g.radius), alpha=compliance*hz*hz;
+    if(!Number.isFinite(w)||!Number.isFinite(alpha)||w<=0||alpha<=0)throw Error("invalid angular weight");
+    const initial=wrap(g.angle-rest);
+    if(Math.abs(Math.abs(initial)-Math.PI)<1e-9)throw Error("ambiguous antipodal hinge");
+    const k=1-Math.pow(alpha/(w+alpha),1/iterations); let lambda=0;
+    for(let i=0;i<iterations;i++){
+      const state=geometry(p), C=wrap(state.angle-rest);
+      const dl=method==="xpbd"?(-C-alpha*lambda)/(w+alpha):-k*C/w;
+      lambda+=dl;
+      p[3]=add(p[0],rotate(sub(p[3],p[0]),state.u,w*dl));
+    }
+    const final=geometry(p);
+    return {initial,final:wrap(final.angle-rest),angle:final.angle,points:p,w,alpha};
+  }
+  // Frozen right-handed bases; held-out oblique translated frame, unequal
+  // radius and nonzero axial offset. Oracle uses input angle and analytic
+  // point coordinates, rather than the measured normals or rotation helper.
+  const frames=[
+    {id:"reference",o:[0,0,0],u:[1,0,0],v:[0,1,0],z:[0,0,1],rest:0,offset:0},
+    {id:"heldout_oblique_wrap",o:[1,-2,.7],u:[2/3,-1/3,2/3],v:[1/Math.sqrt(5),2/Math.sqrt(5),0],z:[-4/(3*Math.sqrt(5)),2/(3*Math.sqrt(5)),5/(3*Math.sqrt(5))],rest:2.9,offset:.13}
+  ];
+  const cases=[];
+  for(const f of frames)for(const method of ["pbd","xpbd"])for(const hz of [30,120])for(const iterations of [2,8])for(const radius of [.04,.11])for(const error of [-.65,.85]){
+    const invMass=1, compliance=.00004, point=a=>f.o.map((x,i)=>x+f.offset*f.u[i]+radius*(Math.cos(a)*f.v[i]+Math.sin(a)*f.z[i]));
+    const points=[f.o,add(f.o,mul(f.u,.2)),add(f.o,mul(f.v,.08)),point(f.rest+error)], before=JSON.stringify(points);
+    const out=solve(points,method,hz,iterations,compliance,f.rest,invMass);
+    const ratio=1/(1+invMass/(radius*radius*compliance*hz*hz)), expected=error*ratio, target=point(f.rest+expected);
+    const angleError=Math.abs(out.final-expected), pointError=norm(sub(out.points[3],target)), radiusError=Math.abs(geometry(out.points).radius-radius);
+    if(angleError>1e-11||pointError>1e-11||radiusError>1e-11||Math.abs(out.initial-error)>1e-11||JSON.stringify(points)!==before||JSON.stringify(out.points.slice(0,3))!==JSON.stringify(points.slice(0,3)))throw Error("hinge analytic oracle");
+    cases.push({frame:f.id,method,hz,iterations,radius,initial_error_rad:error,rest_rad:f.rest,compliance,expected_error_rad:expected,observed_error_rad:out.final,angle_error_rad:angleError,point_error_m:pointError,radius_error_m:radiusError,points_before:points,points_after:out.points});
+  }
+  const p=[[0,0,0],[1,0,0],[0,1,0],[0,0,1]];
+  const controls=[
+    {id:"zero_edge",p:[p[0],p[0],p[2],p[3]],rest:0,reason:"degenerate hinge"},
+    {id:"collinear_reference",p:[p[0],p[1],p[1],p[3]],rest:0,reason:"degenerate hinge"},
+    {id:"collinear_moving_tip",p:[p[0],p[1],p[2],p[1]],rest:0,reason:"degenerate hinge"},
+    {id:"nonfinite",p:[p[0],p[1],p[2],[NaN,0,1]],rest:0,reason:"invalid hinge points"},
+    {id:"antipodal",p:[p[0],p[1],p[2],[0,-1,0]],rest:0,reason:"ambiguous antipodal hinge"},
+    {id:"bad_compliance",p,rest:0,compliance:0,reason:"invalid hinge configuration"}
+  ];
+  const rejected=controls.map(c=>{try{solve(c.p,"xpbd",60,2,c.compliance??.00004,c.rest,1);}catch(e){if(e.message===c.reason)return c.id;throw e;}throw Error("hinge hostile control accepted: "+c.id);});
+  const rest=solve(p,"xpbd",60,8,.00004,Math.PI/2,1);
+  if(norm(sub(rest.points[3],p[3]))>1e-12||Math.abs(rest.final)>1e-12||cases.length!==64)throw Error("hinge rest/coverage control");
+  return {claim:"signed geometric dihedral on a fixed-edge single-tip angular DOF; no coupled four-free-vertex bending, material calibration or native fit",cases,invalid_rejected:rejected,rest_error_rad:rest.final};
+}
 function cloth(){
   const cases=[];
   for(const method of ["pbd","xpbd"])for(const hz of [30,60,120])for(const iterations of [2,8])for(const floor of [.03,.08])cases.push(clothCase(method,hz,iterations,true,floor));
@@ -143,7 +203,7 @@ function cloth(){
   let badFamily=0;for(const profile of [{...uniform,shear:0},{...uniform,structural:NaN},{...uniform,bend:-1},{}])try{clothCase("xpbd",60,8,true,.03,6,true,false,[0,0,-9.81],profile);}catch(e){if(e.message!=="invalid family compliance")throw e;badFamily++;}
   const familyRest=clothCase("xpbd",60,8,true,.03,6,true,false,[0,0,0],{...uniform,bend:.00004});
   if(familyCases.length!==32||familyCalibration.length!==24||badFamily!==4||familyRest.max_edge_strain>1e-12)throw Error("family negative/rest control");
-  return {family_screen:{claim:"synthetic distance constraint families, two-hop bending proxy only; no physical material or native fit",cases:familyCases,calibration:familyCalibration,effects:familyEffects,invalid_rejected:badFamily,rest:familyRest},heldout_load_screen:{claim:"fixed calibrated scalar residual, held-out static synthetic acceleration; no bending, physical equivalence or native fit",cases:heldout,restControls,loadNegative,invalid_rejected:badLoad},isolated_stiffness_screen:{claim:"isolated scalar residual match only; coupled grid and physical material equivalence remain unknown",calibration,invalid_rejected:invalid,matched,matched_max_strain_delta:deltas},lane:"cloth_screen",claim:"narrow synthetic flat-plane contact only; unequal stiffness semantics; not native cloth, NeDO or garment fit",design:"2 methods x 3 time steps x 2 iterations x 2 floor heights; fixed original grid; no performance ranking",cases,negative,damping_screen:{reference_hz:60,normalized,normalizedNegative,dampingRetention,matched_max_strain_delta:normalized.map((x,i)=>x.max_edge_strain-cases[i].max_edge_strain),claim:"one factor isolated; constraint stiffness and iteration effects remain confounded"}};
+  return {hinge_screen:hingeScreen(),family_screen:{claim:"synthetic distance constraint families, two-hop bending proxy only; no physical material or native fit",cases:familyCases,calibration:familyCalibration,effects:familyEffects,invalid_rejected:badFamily,rest:familyRest},heldout_load_screen:{claim:"fixed calibrated scalar residual, held-out static synthetic acceleration; no bending, physical equivalence or native fit",cases:heldout,restControls,loadNegative,invalid_rejected:badLoad},isolated_stiffness_screen:{claim:"isolated scalar residual match only; coupled grid and physical material equivalence remain unknown",calibration,invalid_rejected:invalid,matched,matched_max_strain_delta:deltas},lane:"cloth_screen",claim:"narrow synthetic flat-plane contact only; unequal stiffness semantics; not native cloth, NeDO or garment fit",design:"2 methods x 3 time steps x 2 iterations x 2 floor heights; fixed original grid; no performance ranking",cases,negative,damping_screen:{reference_hz:60,normalized,normalizedNegative,dampingRetention,matched_max_strain_delta:normalized.map((x,i)=>x.max_edge_strain-cases[i].max_edge_strain),claim:"one factor isolated; constraint stiffness and iteration effects remain confounded"}};
 }
 function geometry(){
   const tri=[[-1,-1,0],[1,-1,0],[0,1,0]], sq=(a,b)=>a.reduce((s,x,k)=>s+(x-b[k])**2,0);
