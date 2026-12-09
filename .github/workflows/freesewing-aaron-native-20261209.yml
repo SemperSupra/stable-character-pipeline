@@ -1,4 +1,4 @@
-name: Native FreeSewing full mesh audit and quality
+name: Native FreeSewing constrained interior mesher donor
 on:
   pull_request:
     paths:
@@ -9,7 +9,7 @@ permissions:
 jobs:
   draft-native:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -44,4 +44,15 @@ jobs:
             --security-opt no-new-privileges -e HOME=/tmp -v "$RUNNER_TEMP/aaron:/work:ro" -w /work "$IMAGE_ID" node fold.mjs --full-mesh-receipt > "$RUNNER_TEMP/aaron-full-receipt.jsonl"
           grep -v "^FULL_MESH_PAIR " "$RUNNER_TEMP/aaron-full-receipt.jsonl"
           python3 research/freesewing-aaron-native-20261209/mesh_quality.py "$RUNNER_TEMP/aaron-full-receipt.jsonl"
+          python3 -m venv "$RUNNER_TEMP/gmsh-venv"
+          "$RUNNER_TEMP/gmsh-venv/bin/python" -m pip install --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r research/freesewing-aaron-native-20261209/gmsh.lock.txt
+          if ! "$RUNNER_TEMP/gmsh-venv/bin/python" -c 'import gmsh'; then
+            sudo apt-get -qq update
+            version="$(apt-cache policy libglu1-mesa | awk '/Candidate:/ {print $2; exit}')"
+            test -n "$version" && test "$version" != "(none)"
+            sudo apt-get -y -qq install --no-install-recommends "libglu1-mesa=$version"
+          fi
+          dpkg-query -W libglu1-mesa || true
+          sha256sum research/freesewing-aaron-native-20261209/gmsh_quality.py research/freesewing-aaron-native-20261209/gmsh.lock.txt
+          "$RUNNER_TEMP/gmsh-venv/bin/python" research/freesewing-aaron-native-20261209/gmsh_quality.py "$RUNNER_TEMP/aaron-full-receipt.jsonl"
           rm -f "$RUNNER_TEMP/aaron-full-receipt.jsonl"
