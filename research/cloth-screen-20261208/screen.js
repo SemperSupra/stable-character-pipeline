@@ -116,6 +116,60 @@ function hingeScreen(){
   if(norm(sub(rest.points[3],p[3]))>1e-12||Math.abs(rest.final)>1e-12||cases.length!==64)throw Error("hinge rest/coverage control");
   return {claim:"signed geometric dihedral on a fixed-edge single-tip angular DOF; no coupled four-free-vertex bending, material calibration or native fit",cases,invalid_rejected:rejected,rest_error_rad:rest.final};
 }
+function jacobianScreen(){
+  const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0), add=(a,b)=>a.map((x,i)=>x+b[i]), sub=(a,b)=>a.map((x,i)=>x-b[i]), mul=(a,s)=>a.map(x=>x*s), norm=a=>Math.hypot(...a);
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
+  function gradient(p){
+    if(!Array.isArray(p)||p.length!==4||!p.every(v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite)))throw Error("invalid four-point geometry");
+    const [o,b,c,d]=p,e=sub(b,o),L=norm(e);
+    if(L<1e-10||!Number.isFinite(L))throw Error("degenerate four-point geometry");
+    const u=mul(e,1/L), q=sub(c,o), r=sub(d,o), nq=cross(u,q), nr=cross(u,r), Q=dot(nq,nq),R=dot(nr,nr);
+    if(Math.min(Q,R)<1e-20||![Q,R].every(Number.isFinite))throw Error("degenerate four-point geometry");
+    const gc=mul(nq,-1/Q),gd=mul(nr,1/R);
+    const gb=add(mul(gc,-dot(q,u)/L),mul(gd,-dot(r,u)/L));
+    const ga=mul(add(add(gb,gc),gd),-1);
+    const g=[ga,gb,gc,gd];
+    if(!g.flat().every(Number.isFinite))throw Error("nonfinite Jacobian");
+    return g;
+  }
+  // Independent angle oracle: project tip directions onto the plane
+  // perpendicular to the edge, then use an oriented radial basis.
+  function angle(p){
+    const [a,b,c,d]=p,e=sub(b,a),u=mul(e,1/norm(e));
+    const radial=v=>sub(sub(v,a),mul(u,dot(sub(v,a),u)));
+    const q=radial(c),r=radial(d),v=mul(q,1/norm(q)),w=cross(u,v);
+    return Math.atan2(dot(r,w),dot(r,v));
+  }
+  const maxdiff=(a,b)=>Math.max(...a.flatMap((v,i)=>v.map((x,k)=>Math.abs(x-b[i][k]))));
+  const sum=v=>v.reduce(add,[0,0,0]);
+  const rotate=v=>[(2*v[0]-v[1]+2*v[2])/3,(2*v[0]+2*v[1]-v[2])/3,(-v[0]+2*v[1]+2*v[2])/3];
+  const cases=[];
+  for(const s of [.05,.2,1])for(const offset of [-.35,.4])for(const theta of [-2.9,-.6,.8,2.9])for(const oblique of [false,true]){
+    const raw=[[0,0,0],[1,0,0],[.27,.7,0],[offset,.43*Math.cos(theta),.43*Math.sin(theta)]];
+    const p=raw.map(v=>oblique?add(rotate(mul(v,s)),[.7,-.4,1.1]):mul(v,s));
+    const g=gradient(p),h=s*1e-5,fd=p.map((v,i)=>v.map((_,k)=>{
+      const lo=p.map(v=>v.slice()),hi=p.map(v=>v.slice());lo[i][k]-=h;hi[i][k]+=h;
+      return wrap(angle(hi)-angle(lo))/(2*h);
+    }));
+    const expected=gradient(raw).map(v=>mul(oblique?rotate(v):v,1/s));
+    const residual=maxdiff(g,fd), covariance=maxdiff(g,expected), force=norm(sum(g)), torque=norm(sum(g.map((v,i)=>cross(sub(p[i],p[0]),v))));
+    if(residual*s>2e-8||covariance*s>1e-11||force*s>1e-11||torque>1e-11||Math.abs(wrap(angle(p)-theta))>1e-11)throw Error("four-point Jacobian oracle");
+    // All four vertices participate; one small gradient step reduces angular residual.
+    const C=.03,weight=g.reduce((a,v)=>a+dot(v,v),0),q=p.map((v,i)=>sub(v,mul(g[i],C/weight)));
+    const post=wrap(angle(q)-(theta-C));
+    if(Math.abs(post)>=C*.1||maxdiff(g,g.map(v=>mul(v,-1)))*s<.1)throw Error("directional Jacobian control");
+    cases.push({scale:s,offset,theta,oblique,points:p,gradient:g,finite_difference:fd,fd_step:h,residual,covariance,force,torque,post_error_rad:post});
+  }
+  const p=[[0,0,0],[1,0,0],[0,1,0],[0,0,1]];
+  const hostile=[[p[0],p[0],p[2],p[3]],[p[0],p[1],p[1],p[3]],[p[0],p[1],p[2],p[1]],[p[0],p[1],p[2],[NaN,0,1]]];
+  let rejected=0;for(const x of hostile){try{gradient(x);}catch(e){if(!/^(invalid|degenerate) four-point geometry$/.test(e.message))throw e;rejected++;}}
+  if(rejected!==4||cases.length!==48)throw Error("Jacobian coverage");
+  // A deliberately wrong sign must fail the finite difference oracle.
+  const g=gradient(p),wrong=g.map(v=>mul(v,-1));
+  if(maxdiff(g,wrong)<1)throw Error("sign mutation not detected");
+  return {claim:"analytic four-free-point signed dihedral gradient; isolated differential and small-step tests only, not a coupled cloth solver or physical fit",cases,invalid_rejected:rejected,sign_mutation_detected:true};
+}
 function cloth(){
   const cases=[];
   for(const method of ["pbd","xpbd"])for(const hz of [30,60,120])for(const iterations of [2,8])for(const floor of [.03,.08])cases.push(clothCase(method,hz,iterations,true,floor));
@@ -203,7 +257,7 @@ function cloth(){
   let badFamily=0;for(const profile of [{...uniform,shear:0},{...uniform,structural:NaN},{...uniform,bend:-1},{}])try{clothCase("xpbd",60,8,true,.03,6,true,false,[0,0,-9.81],profile);}catch(e){if(e.message!=="invalid family compliance")throw e;badFamily++;}
   const familyRest=clothCase("xpbd",60,8,true,.03,6,true,false,[0,0,0],{...uniform,bend:.00004});
   if(familyCases.length!==32||familyCalibration.length!==24||badFamily!==4||familyRest.max_edge_strain>1e-12)throw Error("family negative/rest control");
-  return {hinge_screen:hingeScreen(),family_screen:{claim:"synthetic distance constraint families, two-hop bending proxy only; no physical material or native fit",cases:familyCases,calibration:familyCalibration,effects:familyEffects,invalid_rejected:badFamily,rest:familyRest},heldout_load_screen:{claim:"fixed calibrated scalar residual, held-out static synthetic acceleration; no bending, physical equivalence or native fit",cases:heldout,restControls,loadNegative,invalid_rejected:badLoad},isolated_stiffness_screen:{claim:"isolated scalar residual match only; coupled grid and physical material equivalence remain unknown",calibration,invalid_rejected:invalid,matched,matched_max_strain_delta:deltas},lane:"cloth_screen",claim:"narrow synthetic flat-plane contact only; unequal stiffness semantics; not native cloth, NeDO or garment fit",design:"2 methods x 3 time steps x 2 iterations x 2 floor heights; fixed original grid; no performance ranking",cases,negative,damping_screen:{reference_hz:60,normalized,normalizedNegative,dampingRetention,matched_max_strain_delta:normalized.map((x,i)=>x.max_edge_strain-cases[i].max_edge_strain),claim:"one factor isolated; constraint stiffness and iteration effects remain confounded"}};
+  return {jacobian_screen:jacobianScreen(),hinge_screen:hingeScreen(),family_screen:{claim:"synthetic distance constraint families, two-hop bending proxy only; no physical material or native fit",cases:familyCases,calibration:familyCalibration,effects:familyEffects,invalid_rejected:badFamily,rest:familyRest},heldout_load_screen:{claim:"fixed calibrated scalar residual, held-out static synthetic acceleration; no bending, physical equivalence or native fit",cases:heldout,restControls,loadNegative,invalid_rejected:badLoad},isolated_stiffness_screen:{claim:"isolated scalar residual match only; coupled grid and physical material equivalence remain unknown",calibration,invalid_rejected:invalid,matched,matched_max_strain_delta:deltas},lane:"cloth_screen",claim:"narrow synthetic flat-plane contact only; unequal stiffness semantics; not native cloth, NeDO or garment fit",design:"2 methods x 3 time steps x 2 iterations x 2 floor heights; fixed original grid; no performance ranking",cases,negative,damping_screen:{reference_hz:60,normalized,normalizedNegative,dampingRetention,matched_max_strain_delta:normalized.map((x,i)=>x.max_edge_strain-cases[i].max_edge_strain),claim:"one factor isolated; constraint stiffness and iteration effects remain confounded"}};
 }
 function geometry(){
   const tri=[[-1,-1,0],[1,-1,0],[0,1,0]], sq=(a,b)=>a.reduce((s,x,k)=>s+(x-b[k])**2,0);
