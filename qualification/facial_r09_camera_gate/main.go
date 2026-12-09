@@ -50,7 +50,8 @@ func exact(m map[string]any,fields []string)error{
 }
 var rootFields=[]string{"schema","rights","actor","original_h264_sha256","source_kind",
  "source_original_qualified_run","source_observer_pinned_pr","source_camera_calibration",
- "mutation_ever_used_original_rig_or_manifest","modes","observer_unsupported_acceptances"}
+ "mutation_ever_used_original_rig_or_manifest","modes","observer_unsupported_acceptances",
+ "policy","no_anatomy_or_real_behavior_claim"}
 var modeFields=[]string{"mode","source_camera_profile_admitted","transformed_rgb_sha256",
  "frame0_sha256","frame47_sha256","retained_source_h264_sha256","observer_status",
  "observer_candidate_event_labels","observer_accepted_unsupported_camera_color",
@@ -124,6 +125,10 @@ func evaluate(raw []byte)(Result,error){
  camera,_:=stringValue(root,"source_camera_calibration")
  if camera!="EXACT_ORIGINAL_R06_FRONT_VIEW_24FPS"{return Result{},errors.New("CAMERA_PROFILE_UNKNOWN")}
  leaked,err:=boolValue(root,"mutation_ever_used_original_rig_or_manifest");if err!=nil||leaked{return Result{},errors.New("SOURCE_BLINDNESS_BROKEN")}
+ originalPolicy,_:=stringValue(root,"policy")
+ if originalPolicy!="UNKNOWN_OUTSIDE_ADMITTED_CAMERA_AND_COLOR_PROFILE"{return Result{},errors.New("ORIGINAL_PROFILE_HOLD_MISSING")}
+ noBio,err:=boolValue(root,"no_anatomy_or_real_behavior_claim")
+ if err!=nil||!noBio{return Result{},errors.New("UNAUTHORIZED_BIOLOGICAL_CLAIM")}
  entries,err:=arrayValue(root,"modes");if err!=nil||len(entries)!=len(modes){return Result{},errors.New("EXPECTED_EIGHT_TREATMENTS")}
  riskList,err:=typedStrings(root,"observer_unsupported_acceptances");if err!=nil{return Result{},err}
  risks:=[]string{};rows:=[]any{};positive:=0;abstain:=0
