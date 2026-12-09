@@ -424,8 +424,95 @@ def crossing_doe():
     print('CROSSING_CERTIFICATE_END')
 
 
+def interval_crossing(box,h):
+    """Sufficient, not necessary, robust event certificate on a rational box."""
+    from fractions import Fraction as F
+    from itertools import product
+    if not isinstance(h,F) or h<=0 or len(box)!=4:
+        raise ValueError('invalid clock/box')
+    if any(len(r)!=2 or not all(isinstance(z,F) for z in r) or r[0]>r[1] for r in box):
+        raise ValueError('invalid interval')
+    Q,V,W,E=box
+    if Q[0]<0 or W[0]<=0 or E[0]<=0:
+        raise ValueError('outside admitted box')
+    A=[(2*e-q)*w*w/4 for q,w,e in product(Q,W,E)]
+    lower=(Q[0],V[0],min(A));upper=(Q[1],V[1],max(A))
+    def minimum(c,t):
+        q,v,a=c
+        points=[F(0),t]
+        if a>0 and 0<-v/(2*a)<t:points.append(-v/(2*a))
+        return min(q+v*x+a*x*x for x in points)
+    lo_min,hi_min=minimum(lower,h),minimum(upper,h)
+    state='UNKNOWN';lo=hi=None
+    if Q[1]==0 and V[1]<0:
+        state='ALL_INITIAL_IMPACT';lo=hi=F(0)
+    elif lo_min>0:
+        state='ALL_CLEAR'
+    elif Q[0]>0 and hi_min<0:
+        # First loss of strict positivity of lower envelope bounds earliest
+        # possible event; first negative upper prefix bounds latest event.
+        def bracket(c):
+            a,b=F(0),h
+            for _ in range(80):
+                m=(a+b)/2
+                if minimum(c,m)>0:a=m
+                else:b=m
+            return a,b
+        lo=bracket(lower)[0];hi=bracket(upper)[1]
+        assert lo<=hi and minimum(lower,lo)>0 and minimum(upper,hi)<=0
+        state='ALL_TRANSVERSE_IMPACT'
+    return state,lo,hi,lo_min,hi_min
+
+def interval_doe():
+    from fractions import Fraction as F
+    from itertools import product
+    rows=[]
+    def record(label,box,h):
+        state,lo,hi,lm,um=interval_crossing(box,h)
+        # Exhaustive endpoint combinations AND midpoint combinations are
+        # diagnostic falsifiers; the envelope proof covers the whole box.
+        axes=[sorted(set((a,(a+b)/2,b))) for a,b in box]
+        outcomes={};checks=0
+        for q,v,w,e in product(*axes):
+            got,a,b=crossing_certificate(q,v,w,h,e)
+            outcomes[got]=outcomes.get(got,0)+1;checks+=1
+            if state=='ALL_CLEAR':assert got=='CLEAR'
+            if state=='ALL_INITIAL_IMPACT':assert got=='INITIAL_IMPACT'
+            if state=='ALL_TRANSVERSE_IMPACT':
+                assert got=='IMPACT' and lo<=a<=b<=hi
+        rows.append(dict(label=label,box=[[str(x) for x in r] for r in box],h=str(h),classification=state,
+            lo=str(lo) if lo is not None else None,hi=str(hi) if hi is not None else None,
+            min_lower=str(lm),min_upper=str(um),sampled_outcomes=outcomes,checks=checks))
+    for eq,w,hz in product((F(1,40),F(3,50)),(F(8),F(36)),(90,360)):
+        h=1/F(hz);t=h/2;z=w*w*t*t/4;q=2*eq*z/(1+z);a=(2*eq-q)*w*w/4;v=-2*a*t
+        for eps in (F(1,10**8),F(1,10**14)):
+            # Use a fixed position and width-scaled speed uncertainty.
+            for label,center in (('clear',v+4*eps),('impact',v-4*eps),('ambiguous',v)):
+                record(label,[(q,q),(center-eps,center+eps),(w,w),(eq,eq)],h)
+            # Cross all four uncertain parameters near the tangent.
+            d=eps/100
+            record('crossed_uncertainty',[(q*(1-d),q*(1+d)),(v-eps,v+eps),(w*(1-d),w*(1+d)),(eq*(1-d),eq*(1+d))],h)
+        record('initial_inward',[(F(0),F(0)),(-F(1,10),-F(1,100)),(w,w),(eq,eq)],h)
+        record('initial_mixed',[(F(0),F(0)),(-F(1,100),F(1,100)),(w,w),(eq,eq)],h)
+    from collections import Counter
+    counts=Counter(r['classification'] for r in rows)
+    assert len(rows)==80 and counts['ALL_CLEAR']>=16 and counts['ALL_TRANSVERSE_IMPACT']>=16 and counts['UNKNOWN']>=16 and counts['ALL_INITIAL_IMPACT']==8
+    for r in rows:
+        expected={'clear':'ALL_CLEAR','impact':'ALL_TRANSVERSE_IMPACT','ambiguous':'UNKNOWN','initial_inward':'ALL_INITIAL_IMPACT','initial_mixed':'UNKNOWN'}.get(r['label'])
+        if expected:assert r['classification']==expected,r
+    invalid=0
+    for box,h in (([(F(0),F(0))]*4,F(1)),([(F(1),F(0))]*4,F(1)),([(F(1),F(1))]*4,F(0)),([(1.,F(1))]*4,F(1))):
+        try:interval_crossing(box,h)
+        except ValueError:invalid+=1
+    assert invalid==4
+    print('INTERVAL_CERTIFICATE_BEGIN')
+    print(json.dumps(dict(scope='exact rational interval coefficient envelope, sufficient robust event classification only',cases=len(rows),counts=dict(counts),invalid_controls=invalid,rows=rows,physical_contact_accepted=False),sort_keys=True,allow_nan=False))
+    print('INTERVAL_CERTIFICATE_END')
+
+
 if __name__=='__main__':
     main()
     orbit_doe()
     crossing_doe()
+    interval_doe()
 
