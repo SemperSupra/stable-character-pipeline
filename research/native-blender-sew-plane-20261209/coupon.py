@@ -7,6 +7,7 @@ from screen import fresh,grid,mesh_object,cloth,eval_points,structural_edges,nee
 
 L=.24;W=.12;FRAMES=90
 LOADS=(0.,1.,2.,4.)
+DENSITIES=(5,9,13,7,11)  # 7/11 held out from the inverse-linear hypothesis
 def fixture(n):
     v,f=grid(n,-W/2,W/2,0,L,0,0)
     return [(x,0,.06+z) for x,z,_ in v],f,list(range((n-1)*n,n*n))
@@ -35,7 +36,7 @@ def run(n,k,load,mode):
     vg=o.vertex_groups.new(name="ExactTopPins");vg.add(pins,1.,"REPLACE")
     mod=cloth(o,10,False,0.,False,FRAMES);p=mod.settings
     p.vertex_group_mass=vg.name
-    mass=.2 if mode=="fixed_parameter" else .2*25/n**2
+    mass={"fixed_parameter":.2,"inverse_vertex_count":.2*25/n**2,"inverse_linear":.2*5/n}[mode]
     p.mass=mass;p.air_damping=5.
     for prop,val in (("tension_stiffness",15*k),("compression_stiffness",15*k),("shear_stiffness",5*k),("bending_stiffness",.3*k)):
         setattr(p,prop,val);need(abs(getattr(p,prop)-val)<1e-5,"stiffness property")
@@ -62,10 +63,10 @@ def run(n,k,load,mode):
       max_pin_drift_m=maxpin,peak_edge_strain=peak_edge,max_displacement_m=max_displacement,zero_load_rest=rest_ok)
 def main():
     mode=sys.argv[sys.argv.index("--")+1]
-    need(mode in ("fixed_parameter","inverse_vertex_count"),"mass mode")
-    rows=[run(n,k,a,mode) for n in (5,9,13) for k in (.5,1.5) for a in LOADS]
+    need(mode in ("fixed_parameter","inverse_vertex_count","inverse_linear"),"mass mode")
+    rows=[run(n,k,a,mode) for n in DENSITIES for k in (.5,1.5) for a in LOADS]
     fits=[]
-    for n in (5,9,13):
+    for n in DENSITIES:
         for k in (.5,1.5):
             a,b,c,d=[next(r for r in rows if r["n"]==n and r["stiffness_factor"]==k and r["load_accel_m_s2"]==a) for a in LOADS]
             e0=a["tail_mean_axial_strain"]
@@ -75,8 +76,19 @@ def main():
               heldout_absolute_strain_error=abs(pred-truth),heldout_relative_error=abs(pred-truth)/max(abs(truth),1e-12),
               all_settled=all(q["settled"] for q in (a,b,c,d)),monotone_positive=e0<=b["tail_mean_axial_strain"]<=c["tail_mean_axial_strain"]<=d["tail_mean_axial_strain"],
               exploratory_10pct_prediction_screen=all(q["settled"] for q in (a,b,c,d)) and abs(pred-truth)/max(abs(truth),1e-12)<=.1))
+    # Do not tune on held-out densities. Compare each to the original n=5 reference.
+    ratios=[]
+    for k in (.5,1.5):
+        ref=next(x["acceleration_compliance"] for x in fits if x["n"]==5 and x["stiffness_factor"]==k)
+        need(ref>0,"positive reference fit")
+        for f in fits:
+            if f["stiffness_factor"]==k:
+                ratios.append(dict(n=f["n"],stiffness_factor=k,heldout=f["n"] in (7,11),
+                  compliance_ratio_to_n5=f["acceleration_compliance"]/ref,
+                  absolute_relative_drift=abs(f["acceleration_compliance"]/ref-1)))
+    need(len(ratios)==10,"density coverage")
     print("COUPON_RECEIPT_BEGIN")
     print(json.dumps({"scope":"native original hanging coupon, projected strain vs acceleration; not measured physical modulus or calibrated material",
-      "blender":bpy.app.version_string,"mass_mode":mode,"rows":rows,"fits":fits,"oracle_controls":controls()},sort_keys=True,allow_nan=False))
+      "blender":bpy.app.version_string,"mass_mode":mode,"rows":rows,"fits":fits,"density_ratios":ratios,"oracle_controls":controls()},sort_keys=True,allow_nan=False))
     print("COUPON_RECEIPT_END")
 if __name__=="__main__":main()
