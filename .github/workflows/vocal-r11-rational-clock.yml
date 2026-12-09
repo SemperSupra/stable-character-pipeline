@@ -1,0 +1,57 @@
+name: Vocal R11-A public exact rational clock DOE
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/sourceadapter/rationalrdte/**'
+      - 'experiments/vocal-multiview/sourceadapter/cmd/rational-clock-demo/**'
+      - '.github/workflows/vocal-r11-rational-clock.yml'
+permissions:
+  contents: read
+jobs:
+  rational-oracle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read-only actual test-merge source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Native offline Go race, vet, and negative controls
+        working-directory: experiments/vocal-multiview/sourceadapter
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+        run: |
+          set -euo pipefail
+          go test -race -count=1 ./...
+          go vet ./...
+          go build -o "$RUNNER_TEMP/rational-clock-demo" ./cmd/rational-clock-demo
+          go build -o "$RUNNER_TEMP/mock-fixtures" ./cmd/mock-fixtures
+      - name: Real public-original source data and external Fraction oracle on all frames
+        working-directory: experiments/vocal-multiview/sourceadapter
+        shell: bash
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/mock-fixtures" -out "$RUNNER_TEMP/r11-mock"
+          for mode in post start; do
+            wav="$RUNNER_TEMP/r11-mock/$mode.wav"
+            manifest="$RUNNER_TEMP/r11-mock/$mode.json"
+            sha="$(sha256sum "$wav" | cut -d' ' -f1)"
+            "$RUNNER_TEMP/rational-clock-demo" -manifest "$manifest" -wav "$wav" \
+              -expected-source-id "mock_${mode}_source" -expected-version synthetic_v0 \
+              -expected-sha256 "$sha" > "$RUNNER_TEMP/$mode.rational.json"
+            python3 rationalrdte/oracle.py "$manifest" "$RUNNER_TEMP/$mode.rational.json" "$wav"
+          done
+          sha="$(sha256sum "$RUNNER_TEMP/r11-mock/post.wav" | cut -d' ' -f1)"
+          if "$RUNNER_TEMP/rational-clock-demo" -manifest "$RUNNER_TEMP/r11-mock/post.json" \
+            -wav "$RUNNER_TEMP/r11-mock/post.wav" -expected-source-id other_source \
+            -expected-version synthetic_v0 -expected-sha256 "$sha" >/dev/null 2>&1; then
+            echo 'ERROR: forged source admitted'; exit 1
+          fi
+          echo 'PASS public 2s/3s exact rational FPS DOE with independent Python Fraction, forged source HOLD'
+          sha256sum "$RUNNER_TEMP/post.rational.json" "$RUNNER_TEMP/start.rational.json"
