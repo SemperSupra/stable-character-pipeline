@@ -167,7 +167,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          R08_REPLAY_ROOT="$GITHUB_WORKSPACE" python3 -m unittest -v qualification/facial_r08_temporal_pout/test_score.py
+          (cd qualification/facial_r08_temporal_pout && R08_REPLAY_ROOT="$GITHUB_WORKSPACE" python3 -m unittest -v test_score.py)
           python3 qualification/facial_r08_temporal_pout/score_temporal.py --root "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/r08-independent-full-timeline.json"
           sha256sum "$RUNNER_TEMP/r08-independent-full-timeline.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
