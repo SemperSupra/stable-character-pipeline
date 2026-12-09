@@ -121,7 +121,12 @@ def factorial_controls(bounds):
     print("R03_FACTORIAL_MATH_PASS", 288000)
 
 
-def run(root, fixture, factorial=False, vertex_witness=None):
+def run(root, fixture, factorial=False, vertex_witness=None, interleaved=False, prop_witness=None):
+    require(not interleaved or (factorial and vertex_witness is not None and prop_witness is not None), "INTERLEAVED_MODE")
+    stride = 250 if interleaved else 500
+    # Deliberately retain the same first/last sampled source times as the coarse run.
+    clocks = range(0, 95501, 250) if interleaved else range(0, 96000, 500)
+    prop_seen = set()
     paths = {k: root/v for k,v in (
         ("blend","synthetic_face_r03.blend"),("axis","cap_axis_screen.json"),
         ("regional","cap_shaft_diagnostic.json"),("witness","evaluated_surface_observation.json"),
@@ -214,7 +219,7 @@ def run(root, fixture, factorial=False, vertex_witness=None):
     treatments = [(mode, interpolation) for mode in ("hard","pre","in") for interpolation in ("linear","smooth")] if factorial else [(mode,None) for mode in ("hard","pre","in")]
     for mode,interpolation in treatments:
         last=None
-        for sample in range(0,96000,500):
+        for sample in clocks:
             scene.frame_set(sample//2000+1,subframe=(sample%2000)/2000.)
             pos,rot=prop.location.copy(),jaw.rotation_euler.copy()
             original=diagnostics(straw,lips,rig,jaw)
@@ -225,6 +230,11 @@ def run(root, fixture, factorial=False, vertex_witness=None):
                 dep=bpy.context.evaluated_depsgraph_get()
                 _,base,base_triangles=evaluated(low,dep)
                 _,upper_base,_=evaluated(lips["upper"],dep)
+                if interleaved and sample not in prop_seen:
+                    local,world,faces=evaluated(straw,dep)
+                    prop_witness.append({"sample":sample,"world_vertices_m":[list(v) for v in world],
+                                         "local_z_m":[v.z for v in local],"triangles":faces})
+                    prop_seen.add(sample)
                 w=gate_weights(sample,mode,bounds,interpolation)
                 for a,wa in zip(ANCHORS,w): keys[a].value=wa
                 bpy.context.view_layer.update()
@@ -241,7 +251,7 @@ def run(root, fixture, factorial=False, vertex_witness=None):
                 if sum(w)==0: require(error(actual,base)<=TOL,"GATE_ZERO_EFFECT")
                 displacement=[a-b for a,b in zip(actual,base)]
                 # Difference of correction displacements, not total physical velocity.
-                speed=None if last is None else error(displacement,last)*96.
+                speed=None if last is None else error(displacement,last)*(48000./stride)
                 last=displacement
                 strain=[abs((actual[i]-actual[j]).length/(base[i]-base[j]).length-1.) for i,j in edges if (base[i]-base[j]).length>1e-8]
                 require(bool(strain) and all(math.isfinite(x) for x in strain),"GATE_STRAIN")
@@ -258,7 +268,8 @@ def run(root, fixture, factorial=False, vertex_witness=None):
                 jaw.rotation_euler=rot
                 bpy.context.view_layer.update()
                 same(diagnostics(straw,lips,rig,jaw),original)
-    require(len(rows)==192*len(treatments),"GATE_COVERAGE")
+    require(len(rows)==len(clocks)*len(treatments),"GATE_COVERAGE")
+    require(not interleaved or len(prop_seen)==len(clocks),"INTERLEAVED_PROP_COVERAGE")
     require(all(path.read_bytes()==raw[k] for k,path in paths.items()) and fixture.read_bytes()==source and prior.read_bytes()==prior_raw,"GATE_INPUT_MUTATED")
     summary=[]
     for mode,interpolation in treatments:
@@ -269,8 +280,8 @@ def run(root, fixture, factorial=False, vertex_witness=None):
                         "lower_shaft_candidate_samples":sum(r["lips"]["lower"]["region_overlap_candidate_counts"]["shaft"]>0 for r in group),
                         "peak_correction_velocity_m_s":max(r["correction_velocity_max_m_s"] for r in group if r["correction_velocity_max_m_s"] is not None),
                         "peak_relative_edge_change":max(r["max_edge_relative_change"] for r in group)})
-    return {"schema":"scp.r03.envelope_anchor_factorial.v0" if factorial else "scp.r03.continuous_gate_screen.v0","input_sha256":{**{k:sha(v) for k,v in raw.items()},"interpolated":sha(prior_raw)},
-            "fixture_sha256":sha(source),"sample_stride":500,"records":rows,"summary":summary,
+    return {"schema":"scp.r03.envelope_anchor_interleaved.v0" if interleaved else "scp.r03.envelope_anchor_factorial.v0" if factorial else "scp.r03.continuous_gate_screen.v0","input_sha256":{**{k:sha(v) for k,v in raw.items()},"interpolated":sha(prior_raw)},
+            "fixture_sha256":sha(source),"sample_stride":stride,"records":rows,"summary":summary,
             "physical_contact":"UNKNOWN","treatment_selected":False,"physical_or_activity_acceptance":False}
 
 
@@ -279,17 +290,23 @@ def main():
     for name in ("artifact","fixture","out"):
         parser.add_argument("--"+name,type=Path,required=True)
     parser.add_argument("--factorial",action="store_true",help="Cross three phase envelopes with two internal interpolation functions")
+    parser.add_argument("--interleaved",action="store_true",help="Sample native half-clock geometry on same endpoints, separate witness")
     args=parser.parse_args(sys.argv[sys.argv.index("--")+1:])
+    require(not args.interleaved or (args.factorial and args.out.name=="envelope_anchor_interleaved.json"),"INTERLEAVED_OUTPUT")
     vertices=[] if args.factorial else None
-    result=run(args.artifact,args.fixture,args.factorial,vertices)
+    props=[] if args.interleaved else None
+    result=run(args.artifact,args.fixture,args.factorial,vertices,args.interleaved,props)
     with args.out.open("x",encoding="utf-8") as f:
         json.dump(result,f,indent=2,allow_nan=False)
         f.write("\n")
     if vertices is not None:
-        witness={"schema":"scp.r03.factorial_vertex_witness.v0","packet_sha256":sha(args.out.read_bytes()),
-                 "coordinate_space":"world_m","sample_stride":500,"records":vertices,
+        witness={"schema":"scp.r03.interleaved_vertex_witness.v0" if args.interleaved else "scp.r03.factorial_vertex_witness.v0","packet_sha256":sha(args.out.read_bytes()),
+                 "coordinate_space":"world_m","sample_stride":result["sample_stride"],"records":vertices,
                  "physical_contact":"UNKNOWN","physical_or_activity_acceptance":False}
-        with (args.out.parent/"factorial_vertex_witness.json").open("x",encoding="utf-8") as f:
+        if args.interleaved:
+            witness["prop_witness"]=props
+        name="interleaved_vertex_witness.json" if args.interleaved else "factorial_vertex_witness.json"
+        with (args.out.parent/name).open("x",encoding="utf-8") as f:
             json.dump(witness,f,separators=(",",":"),allow_nan=False)
             f.write("\n")
     print("R03_CONTINUOUS_GATE_SCREEN",len(result["records"]),json.dumps(result["summary"],allow_nan=False))

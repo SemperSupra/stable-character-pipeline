@@ -150,6 +150,13 @@ jobs:
           python3 -O "$script" --self-test
           xvfb-run -a python3 -u "$script" -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/convex_straw_vertex_containment.json"
           sha256sum "$root/convex_straw_vertex_containment.json"
+      - name: Evaluate native interleaved source-clock geometry without extrapolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/facial-r03"
+          xvfb-run -a python3 -u qualification/facial_performance_r03_native/screen_continuous_gate.py -- --artifact "$root" --fixture pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json --out "$root/envelope_anchor_interleaved.json" --factorial --interleaved
+          sha256sum "$root/envelope_anchor_interleaved.json" "$root/interleaved_vertex_witness.json"
       - name: Save source-original short-lived native evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -251,6 +258,21 @@ jobs:
             native-r03-artifact/independent_gate_readback.json
             native-r03-artifact/independent_factorial_readback.json
             native-r03-artifact/independent_signed_straw_readback.json
+          if-no-files-found: error
+          retention-days: 2
+      - name: Independently compare native half-clock geometry and sampled triangle hits
+        shell: bash
+        run: |
+          set -euo pipefail
+          script=qualification/facial_performance_r03_native/verify_interleaved.py
+          python3 "$script" --self-test
+          python3 -O "$script" --self-test
+          python3 "$script" --artifact native-r03-artifact > native-r03-artifact/independent_interleaved_readback.json
+          cat native-r03-artifact/independent_interleaved_readback.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r03-independent-interleaved-readback
+          path: native-r03-artifact/independent_interleaved_readback.json
           if-no-files-found: error
           retention-days: 2
       - name: Preflight independent FFprobe/FFmpeg on fresh critic runner
