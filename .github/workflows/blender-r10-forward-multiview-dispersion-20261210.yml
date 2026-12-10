@@ -1,0 +1,51 @@
+name: Garment R10 forward Blender 5.3.1 source-original multiview dispersion holds
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/blender-r10-forward-multiview-dispersion-20261210.yml'
+      - 'research/blender-r10-forward-multiview-dispersion-20261210/**'
+permissions:
+  contents: read
+jobs:
+  native:
+    name: 5.3.1 multiview original x=${{ matrix.view }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        view: ["-0.35", "0.0", "0.35"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Acquire official source-pin stable Blender 5.3.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 -m py_compile research/blender-r10-forward-multiview-dispersion-20261210/native_multiview.py
+          test "$(git hash-object research/blender-r9-forward-5-3-1-20261210/native_challenger.py)" = "cd7121437148e22d5aada9b09f5f64684df5e2ea"
+          dir="$RUNNER_TEMP/r10-forward"
+          mkdir -p "$dir"
+          cd "$dir"
+          name='blender-5.3.1-stable+v53.6dba84d904e6-linux.x86_64-release.tar.xz'
+          url='https://cdn.builder.blender.org/download/daily/blender-5.3.1-stable%2Bv53.6dba84d904e6-linux.x86_64-release.tar.xz'
+          curl --retry 2 --retry-all-errors --connect-timeout 20 --max-time 120 -fLsS "$url.sha256" -o source.sha256
+          hash="$(grep -oE '[0-9a-f]{64}' source.sha256 | head -1)"
+          test "$hash" = "6ba1278e239482c1e0898fff2d6ab668dadbeb0fcd853b2da141fed3839e4d4d"
+          curl --retry 2 --retry-all-errors --connect-timeout 20 --max-time 300 -fLsS "$url" -o "$name"
+          printf '%s  %s\n' "$hash" "$name" | sha256sum -c -
+          echo "BLENDER_5_3_1_BUILDBOT_SHA256=$hash"
+          tar -xJf "$name"
+          bin="$(find "$dir" -maxdepth 3 -type f -name blender | head -1)"
+          test -x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+      - name: Actual original camera-specific render/negative controls
+        shell: bash
+        env:
+          VIEW: ${{ matrix.view }}
+        run: |
+          set -euo pipefail
+          blender -b -t 2 --python-exit-code 12 --python research/blender-r10-forward-multiview-dispersion-20261210/native_multiview.py -- --view="$VIEW"
