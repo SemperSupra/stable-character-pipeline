@@ -71,6 +71,9 @@ def main():
     need(binstart+nbytes<=len(raw),"BIN bounds invalid")
     read=reader(raw,doc,binstart)
     total=0;bad_index=0;bad_position=0;bad_area=0;other_modes=Counter()
+    duplicate_index_faces=0
+    duplicate_pos_faces=0
+    reversed_orientation_duplicates=0
     unique_source_meshes=0
     for m in doc.get("meshes",[]):
         for primitive in m.get("primitives",[]):
@@ -82,6 +85,8 @@ def main():
             pos=read(primitive["attributes"]["POSITION"])
             idx=read(primitive["indices"])
             indices=[z[0] for z in idx]
+            seen_index_faces=set()
+            seen_pos_faces={}
             need(len(indices)%3==0,"index stream not triangles")
             need(all(0<=i<len(pos) for i in indices),"invalid vertex index")
             for k in range(0,len(indices),3):
@@ -93,6 +98,22 @@ def main():
                     bad_position+=1
                 elif is_degenerate_triangle(pos[a],pos[b],pos[c]):
                     bad_area+=1
+                else:
+                    index_face=tuple(sorted((a,b,c)))
+                    if index_face in seen_index_faces:
+                        duplicate_index_faces+=1
+                    seen_index_faces.add(index_face)
+                    posface=tuple(sorted((pos[a],pos[b],pos[c])))
+                    orientation=(pos[a],pos[b],pos[c])
+                    rotations=(orientation,orientation[1:]+orientation[:1],
+                               orientation[2:]+orientation[:2])
+                    oriented=min(rotations)
+                    if posface in seen_pos_faces:
+                        duplicate_pos_faces+=1
+                        if seen_pos_faces[posface]!=oriented:
+                            reversed_orientation_duplicates+=1
+                    else:
+                        seen_pos_faces[posface]=oriented
     need(total==984688,"unexpected original GLB triangle count")
     source_degenerate=bad_index+bad_position+bad_area
     # Observe, do not auto-waive source-to-Blender diff even if the
@@ -108,6 +129,11 @@ def main():
       "degenerate_exact_collinear_positions":bad_area,
       "total_exact_degenerate_triangles":source_degenerate,
       "nondegenerate_source_triangles":total-source_degenerate,
+      "duplicate_unordered_index_faces":duplicate_index_faces,
+      "duplicate_unordered_position_faces_non_degenerate":duplicate_pos_faces,
+      "different_orientation_duplicates":reversed_orientation_duplicates,
+      "unique_non_degenerate_position_faces":total-source_degenerate-duplicate_pos_faces,
+      "all_explained_by_degeneracy_and_duplicate_positions":source_degenerate+duplicate_pos_faces==total-981126,
       "observed_blender_polygon_count_previous_run":981126,
       "source_minus_blender_polygons":total-981126,
       "possible_explanation_matches_blender_difference":source_degenerate==total-981126,
