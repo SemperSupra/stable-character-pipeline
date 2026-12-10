@@ -101,7 +101,7 @@ func TestStimulusEnergyAndTimeDOE(t *testing.T){
   }
  }
  if cases!=36||blocked!=24{t.Fatalf("DOE census cases=%d no-heal controls=%d",cases,blocked)}
- t.Logf("PASS_NARROW 36 original healing energy/stimulus/clock cases, %d expected no-healing",cases,blocked)
+ t.Logf("PASS_NARROW %d original healing energy/stimulus/clock cases, %d expected no-healing",cases,blocked)
 }
 func Test72FrameDamageRecoveryLedger(t *testing.T){
  m:=Mechanism{Reality:"bounded_proxy",Kind:"intrinsic",MaxRepairFractionPerSecond:.1,EnergyJPerFraction:4}
