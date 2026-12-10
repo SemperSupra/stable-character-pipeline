@@ -1,0 +1,31 @@
+name: Garment R5 self-healing spectral and fictional material controls
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/garment-r5-speculative-materials-20261210.yml'
+      - 'research/garment-r5-speculative-materials-20261210/**'
+permissions:
+  contents: read
+jobs:
+  source-original:
+    name: Speculative original ${{ matrix.lane }} oracle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [healing, spectral, cloaking, contracts]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Exact source and bounded malicious/fictional negative controls
+        working-directory: research/garment-r5-speculative-materials-20261210
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          go version
+          go test -count=1 -v ./${{ matrix.lane }}
+          go vet ./${{ matrix.lane }}
+          echo "PASS_NARROW original mathematical oracle, NOT physical nanofabric or invisibility qualification"
