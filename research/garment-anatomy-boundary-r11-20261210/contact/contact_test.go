@@ -2,18 +2,17 @@ package contact
 
 import (
  "math"
- "strings"
  "testing"
  "scp.local/garment-anatomy-boundary-r11/boundary"
 )
 func patch(frame int,reverse bool)boundary.Surface{
  s:=boundary.Surface{Source:boundary.Source{
-  CanonicalID:"original-skin-proxy",TopologySHA256:strings.Repeat("a",64),
+  CanonicalID:"original-skin-proxy",TopologySHA256:"4090a9f11460461437e4249e6a16aa5bccdf7f7391d34a1c18af8e5470316f55",
   Coordinate:boundary.CoordinateFrame,Units:boundary.Unit,
   Coverage:"external_skin",Rights:"original_synthetic",Frame:frame},
   Vertices:[]boundary.Vec3{{X:0,Y:0,Z:0},{X:1,Y:0,Z:0},{X:0,Y:1,Z:0}},
   Triangles:[]boundary.Triangle{{0,1,2}},TriangleRegions:[]string{"original-skin-patch"}}
- if reverse{s.Triangles[0]=boundary.Triangle{0,2,1}}
+ if reverse{s.Triangles[0]=boundary.Triangle{0,2,1};s.Source.TopologySHA256="8480227d11a0614c64d9607fcfb14c2eee29f8c8d6cbce65eb2057759e38385c"}
  return s
 }
 func TestTriangleInteriorSignedClearanceAcross72Frames(t *testing.T){
