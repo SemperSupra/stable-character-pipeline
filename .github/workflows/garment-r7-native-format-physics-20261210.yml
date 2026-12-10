@@ -1,0 +1,54 @@
+name: Garment R7 native per-face GLB USD and invisible load-bearing support
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/garment-r7-native-format-physics-20261210.yml'
+      - 'research/garment-r7-native-format-physics-20261210/**'
+permissions:
+  contents: read
+jobs:
+  native:
+    name: R7 original native ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [glb]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Acquire official SHA-pinned Blender LTS 5.2.4 with USD and glTF runtime
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 -m py_compile research/garment-r7-native-format-physics-20261210/*.py
+          ver=5.2.4
+          base=https://download.blender.org/release/Blender5.2
+          mkdir -p "$RUNNER_TEMP/r7-blender"
+          cd "$RUNNER_TEMP/r7-blender"
+          curl --retry 2 --retry-all-errors --connect-timeout 20 --max-time 240 -fLsS "$base/blender-$ver.sha256" -o blender.sha256
+          curl --retry 2 --retry-all-errors --connect-timeout 20 --max-time 300 -fLsS "$base/blender-$ver-linux-x64.tar.xz" -o "blender-$ver-linux-x64.tar.xz"
+          hash="$(grep -F "blender-$ver-linux-x64.tar.xz" blender.sha256 | awk '{print $1}')"
+          test "$hash" = "2fd14c50987426897ba60237ee996edf2b4151f4b1a72a460ca20be58c1d2d86"
+          printf '%s  %s\n' "$hash" "blender-$ver-linux-x64.tar.xz" | sha256sum --check
+          tar -xJf "blender-$ver-linux-x64.tar.xz"
+          bin="$(find "$RUNNER_TEMP/r7-blender" -maxdepth 2 -type f -name blender | head -1)"
+          test -x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+          echo "OFFICIAL_BLENDER_5_2_4_SHA256=$hash"
+      - name: Actual original format or physics qualification
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          p=research/garment-r7-native-format-physics-20261210
+          case "$LANE" in
+            glb) blender -b -t 2 --python-exit-code 12 --python "$p/glb_regions.py" ;;
+            usd) blender -b -t 2 --python-exit-code 12 --python "$p/usd_regions.py" ;;
+            hidden5) blender -b -t 2 --python-exit-code 12 --python "$p/hidden_collision.py" -- 5 ;;
+            hidden8) blender -b -t 2 --python-exit-code 12 --python "$p/hidden_collision.py" -- 8 ;;
+            *) echo "Invalid lane"; exit 2 ;;
+          esac
