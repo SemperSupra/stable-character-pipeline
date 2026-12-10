@@ -3,7 +3,7 @@
 // It is deliberately NOT a physiology, pressure, skinning, or fabric solver.
 package boundary
 
-import ("errors";"fmt";"math";"regexp")
+import ("crypto/sha256";"encoding/binary";"encoding/hex";"errors";"fmt";"math";"regexp";"unicode/utf8")
 
 const CoordinateFrame = "RH_Z_UP"
 const Unit = "m"
@@ -16,7 +16,7 @@ func (a Vec3) Sub(b Vec3)Vec3{return Vec3{a.X-b.X,a.Y-b.Y,a.Z-b.Z}}
 func (a Vec3) Scale(t float64)Vec3{return Vec3{a.X*t,a.Y*t,a.Z*t}}
 func (a Vec3) Dot(b Vec3)float64{return a.X*b.X+a.Y*b.Y+a.Z*b.Z}
 func (a Vec3) Cross(b Vec3)Vec3{return Vec3{a.Y*b.Z-a.Z*b.Y,a.Z*b.X-a.X*b.Z,a.X*b.Y-a.Y*b.X}}
-func (a Vec3) Norm()float64{return math.Sqrt(a.Dot(a))}
+func (a Vec3) Norm()float64{return math.Hypot(math.Hypot(a.X,a.Y),a.Z)}
 func (a Vec3) Finite()bool{return finite(a.X)&&finite(a.Y)&&finite(a.Z)}
 func close(a,b,t float64)bool{return finite(a)&&finite(b)&&math.Abs(a-b)<=t}
 
@@ -49,15 +49,34 @@ type Surface struct{
  Triangles []Triangle
  TriangleRegions []string
 }
+// TopologyDigest binds ordered vertex indices, face order and region bytes,
+// excluding positions and frame to permit morphology changes with fixed topology.
+// v1: domain separator, big-endian uint64 vertex/face counts, then per face
+// three uint64 indices, uint64 byte length, and UTF-8 region bytes.
+func (s Surface) TopologyDigest()(string,error){
+ if len(s.Vertices)<3||len(s.Triangles)==0||len(s.TriangleRegions)!=len(s.Triangles){return "",errors.New("missing topology or region correspondence")}
+ h:=sha256.New()
+ h.Write([]byte("scp.surface.topology.v1\x00"))
+ var buf [8]byte
+ put:=func(v int){binary.BigEndian.PutUint64(buf[:],uint64(v));h.Write(buf[:])}
+ put(len(s.Vertices));put(len(s.Triangles))
+ for i,tri:=range s.Triangles{
+  for _,idx:=range tri{if idx<0||idx>=len(s.Vertices){return "",errors.New("triangle index out of bounds")};put(idx)}
+  region:=s.TriangleRegions[i]
+  if region==""||!utf8.ValidString(region){return "",errors.New("missing or invalid UTF-8 region semantics")}
+  put(len(region));h.Write([]byte(region))
+ }
+ return hex.EncodeToString(h.Sum(nil)),nil
+}
 func (s Surface) Validate()error{
  if e:=s.Source.ColliderReady();e!=nil{return e}
- if len(s.Vertices)<3||len(s.Triangles)==0||len(s.TriangleRegions)!=len(s.Triangles){return errors.New("missing external skin geometry or region correspondence")}
+ digest,e:=s.TopologyDigest();if e!=nil{return e}
+ if digest!=s.Source.TopologySHA256{return errors.New("topology digest does not bind supplied surface")}
  for _,p:=range s.Vertices{if !p.Finite(){return errors.New("nonfinite source vertex")}}
- for i,tri:=range s.Triangles{
-  if s.TriangleRegions[i]==""{return errors.New("missing region semantics")}
-  for _,idx:=range tri{if idx<0||idx>=len(s.Vertices){return errors.New("triangle index out of bounds")}}
+ for _,tri:=range s.Triangles{
   a,b,c:=s.Vertices[tri[0]],s.Vertices[tri[1]],s.Vertices[tri[2]]
-  if b.Sub(a).Cross(c.Sub(a)).Norm()<=1e-12{return errors.New("degenerate skin triangle")}
+  area2:=b.Sub(a).Cross(c.Sub(a)).Norm()
+  if !finite(area2)||area2<=1e-12{return errors.New("degenerate or nonrepresentable skin triangle")}
  }
  return nil
 }
@@ -153,7 +172,9 @@ func (c Coupling)Validate()error{
     !finite(c.PatchAreaM2)||c.PatchAreaM2<=0{return errors.New("invalid paired contact force provenance/units")}
  if math.Abs(c.ContactNormal.Norm()-1)>1e-9{return errors.New("contact normal not unit")}
  net:=c.ForceOnBodyN.Add(c.ForceOnGarmentN).Norm()
- if net>1e-9*math.Max(1,c.ForceOnBodyN.Norm()+c.ForceOnGarmentN.Norm()){return fmt.Errorf("unbalanced contact interface force %g N",net)}
+ n1,n2:=c.ForceOnBodyN.Norm(),c.ForceOnGarmentN.Norm()
+ if !finite(net)||!finite(n1)||!finite(n2){return errors.New("nonrepresentable force magnitude")}
+ if net>math.Max(1e-9,1e-9*n1+1e-9*n2){return fmt.Errorf("unbalanced contact interface force %g N",net)}
  return nil
 }
 // PressureProxyPa is an interface force/area diagnostic, not measured skin
@@ -161,11 +182,15 @@ func (c Coupling)Validate()error{
 func (c Coupling)PressureProxyPa()(float64,error){
  if e:=c.Validate();e!=nil{return 0,e}
  normalForce:=c.ForceOnBodyN.Dot(c.ContactNormal)
- return normalForce/c.PatchAreaM2,nil
+ p:=normalForce/c.PatchAreaM2
+ if !finite(p){return 0,errors.New("nonrepresentable pressure proxy")}
+ return p,nil
 }
 type Fit struct{RestLengthM,CurrentLengthM float64}
 func (f Fit)EngineeringStrain()(float64,error){
  if !finite(f.RestLengthM)||!finite(f.CurrentLengthM)||f.RestLengthM<=0||f.CurrentLengthM<=0{
   return 0,errors.New("invalid lengths or missing physics fit")}
- return f.CurrentLengthM/f.RestLengthM-1,nil
+ strain:=f.CurrentLengthM/f.RestLengthM-1
+ if !finite(strain){return 0,errors.New("nonrepresentable strain")}
+ return strain,nil
 }
