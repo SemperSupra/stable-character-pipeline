@@ -13,7 +13,7 @@ cp research/wearable-r17-follow-on-20261210/*.py "$scratch/"
 a=d9ca34a99f48439dc70bff4aaa0cc6f66bfaaa48
 b=586488819fe88cb6c0f9d964b1aa7d932b6f05d9
 native=d95ab9ad90094db7926d3e321fda2298aee5b7eb
-git fetch --no-tags origin "$a" "$native"
+git fetch --no-tags origin "$a" "$b" "$native"
 
 copy_blob() {
     local ref="$1" source="$2" output="$3" expected="$4"
