@@ -109,7 +109,12 @@ def main():
         supports=[o for o in bpy.data.objects if o.type=="MESH" and o.name.startswith("OriginalInvisiblePhysicalSupport")]
         need(len(panels)==1 and len(supports)==1,"missing native imported mesh")
         o=panels[0]
-        need(len(o.data.polygons)==5 and len(o.data.materials)==5,"imported per-face material slots lost")
+        print("R7_GLB_IMPORT_MESH_DIAGNOSTIC",json.dumps({"polygons":len(o.data.polygons),"material_slots":len(o.data.materials),"polygon_material_indices":[p.material_index for p in o.data.polygons]},sort_keys=True))
+        # glTF 2.0 primitives are triangles; Blender triangulates the
+        # five source quads into ten triangles. Preserve five distinct
+        # *material regions*, not the original quad face count.
+        need(len(o.data.polygons)==10 and len(o.data.materials)==5,
+             "imported triangulated region/material slot census changed")
         need(len({p.material_index for p in o.data.polygons})==5,"imported face material references lost")
         alphas=[]
         for m in o.data.materials:
