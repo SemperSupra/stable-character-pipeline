@@ -45,6 +45,17 @@ def run(n,restRadius,collision):
     if body.collision:body.collision.thickness_outer=.004
     cloth,rest,faces=cylinder("OriginalClothSleeve",n,restRadius,[-.30,-.10,.10,.30])
     top=list(range(3*n,4*n))
+    # A flared anchored collar must remain outside the maximum body radius.
+    # Otherwise the pinned ring creates an unavoidable collision independent
+    # of the solver. Retain the source-original geometry and rest-edge lengths.
+    pinnedRadius=max(restRadius,.175)
+    for i in top:
+        x,y,z=rest[i]
+        scale=pinnedRadius/restRadius
+        rest[i]=(x*scale,y*scale,z)
+        cloth.data.vertices[i].co.x=x*scale
+        cloth.data.vertices[i].co.y=y*scale
+    cloth.data.update()
     vg=cloth.vertex_groups.new(name="TopRingAnchor");vg.add(top,1.,"REPLACE")
     mod=cloth.modifiers.new("ClothSolver","CLOTH")
     st=mod.settings;col=mod.collision_settings
@@ -55,23 +66,28 @@ def run(n,restRadius,collision):
     require(col.use_collision==collision and st.vertex_group_mass==vg.name,"native setting readback")
     edges=sorted({tuple(sorted((a,b))) for face in faces for a,b in zip(face,face[1:]+face[:1])})
     restLens={e:math.dist(rest[e[0]],rest[e[1]]) for e in edges}
-    rows=[];minClear=math.inf;maxStrain=0.;maxAnchorDrift=0.;minAt36=None
+    rows=[];minClear=math.inf;minFree=math.inf;maxStrain=0.;maxAnchorDrift=0.;minAt36=None;freeAt36=None
+    freeIndices=list(range(0,3*n))
+    require(len(freeIndices)>0 and pinnedRadius>=.175,"clearance observation contract")
     for frame in range(1,73):
         sc.frame_set(frame);bpy.context.view_layer.update()
         coords=sampled(cloth);bodyCoords=sampled(body)
         radius=sum(math.hypot(p[0],p[1]) for p in bodyCoords)/len(bodyCoords)
         require(.124<=radius<=.156,"body scale wrong")
         clear=min(math.hypot(p[0],p[1])-radius for p in coords)
+        freeClear=min(math.hypot(coords[i][0],coords[i][1])-radius for i in freeIndices)
         strained=max(abs(math.dist(coords[a],coords[b])/restLens[a,b]-1) for a,b in edges)
         drift=max(math.dist(coords[i],rest[i]) for i in top)
-        minClear=min(minClear,clear);maxStrain=max(maxStrain,strained);maxAnchorDrift=max(maxAnchorDrift,drift)
-        if frame==36:minAt36=clear
+        minClear=min(minClear,clear);minFree=min(minFree,freeClear);maxStrain=max(maxStrain,strained);maxAnchorDrift=max(maxAnchorDrift,drift)
+        if frame==36:minAt36=clear;freeAt36=freeClear
         if frame in (1,18,36,54,72):
             rows.append(dict(frame=frame,body_radius_m=radius,min_vertex_radial_clearance_m=clear,
+              min_free_vertex_clearance_m=freeClear,
               max_abs_structural_edge_strain=strained,max_pin_drift_m=drift))
-    require(len(rows)==5 and math.isfinite(minClear) and minAt36 is not None,"missing control")
-    return dict(n=n,rest_radius_m=restRadius,collision=collision,frames=72,
-      sampled=rows,min_clearance_all_frames_m=minClear,clearance_frame36_m=minAt36,
+    require(len(rows)==5 and math.isfinite(minClear) and minAt36 is not None and freeAt36 is not None,"missing control")
+    return dict(n=n,rest_radius_m=restRadius,pinned_collar_radius_m=pinnedRadius,collision=collision,frames=72,
+      sampled=rows,min_clearance_all_frames_m=minClear,min_free_clearance_all_frames_m=minFree,
+      clearance_frame36_m=minAt36,free_clearance_frame36_m=freeAt36,
       max_edge_strain_all_frames=maxStrain,max_pin_drift_all_frames_m=maxAnchorDrift)
 def main():
     args=sys.argv[sys.argv.index("--")+1:]
@@ -85,9 +101,11 @@ def main():
     for radius in (.140,.180):
         a=next(c for c in cases if c["rest_radius_m"]==radius and not c["collision"])
         b=next(c for c in cases if c["rest_radius_m"]==radius and c["collision"])
-        paired.append(dict(rest_radius_m=radius,off_at36_m=a["clearance_frame36_m"],on_at36_m=b["clearance_frame36_m"],
-          difference_m=b["clearance_frame36_m"]-a["clearance_frame36_m"],
-          on_has_contact_penetration_at36=b["clearance_frame36_m"]<0))
+        paired.append(dict(rest_radius_m=radius,
+          off_at36_m=a["clearance_frame36_m"],on_at36_m=b["clearance_frame36_m"],
+          free_off_at36_m=a["free_clearance_frame36_m"],free_on_at36_m=b["free_clearance_frame36_m"],
+          free_difference_m=b["free_clearance_frame36_m"]-a["free_clearance_frame36_m"],
+          on_has_free_vertex_penetration_at36=b["free_clearance_frame36_m"]<0))
     print("NATIVE_SLEEVE_RECEIPT_BEGIN")
     print(json.dumps(dict(scope="original-only native Blender cylindrical moving body/collision; not a pressure or human fit simulation",
        blender=bpy.app.version_string,n=n,source_original=True,cases=cases,pairs=paired),sort_keys=True,allow_nan=False))
