@@ -1,0 +1,45 @@
+name: Garment R7 native per-face GLB USD and invisible load-bearing support
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/garment-r7-native-format-physics-20261210.yml'
+      - 'research/garment-r7-native-format-physics-20261210/**'
+permissions:
+  contents: read
+jobs:
+  native:
+    name: R7 original native ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [glb, usd, hidden5, hidden8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Acquire pinned Blender with source/readback
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 -m py_compile research/garment-r7-native-format-physics-20261210/*.py
+          timeout 90s sudo apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -qq update
+          version="4.0.2+dfsg-1ubuntu8"
+          timeout 240s sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -y -qq install --no-install-recommends "blender=$version"
+          dpkg-query -W blender
+          echo "aab13f2e20400a7bc161813151acfe4586889aa964624f7a0bcfdfc066f9749d  $(command -v blender)" | sha256sum -c -
+      - name: Actual original format or physics qualification
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          p=research/garment-r7-native-format-physics-20261210
+          case "$LANE" in
+            glb) blender -b -t 2 --python-exit-code 12 --python "$p/glb_regions.py" ;;
+            usd) blender -b -t 2 --python-exit-code 12 --python "$p/usd_regions.py" ;;
+            hidden5) blender -b -t 2 --python-exit-code 12 --python "$p/hidden_collision.py" -- 5 ;;
+            hidden8) blender -b -t 2 --python-exit-code 12 --python "$p/hidden_collision.py" -- 8 ;;
+            *) echo "Invalid lane"; exit 2 ;;
+          esac
