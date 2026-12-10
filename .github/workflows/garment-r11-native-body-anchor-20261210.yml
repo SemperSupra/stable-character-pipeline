@@ -1,0 +1,86 @@
+name: Garment R11 native anatomy-bound surface and cloth collision parity
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/garment-r11-native-body-anchor-20261210.yml'
+      - 'research/garment-r11-native-body-anchor-20261210/**'
+permissions:
+  contents: read
+
+jobs:
+  acquire-blender:
+    name: Acquire once official Blender 5.2.5 SHA verified
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Fetch once and compare published archive hash to owner pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          p=research/garment-r11-native-body-anchor-20261210/native_body_anchor.py
+          python3 -m py_compile "$p"
+          test "$(git hash-object research/garment-r3-material-load-uv-contact-20261210/native_sleeve.py)" = "fdd960723710a76a6e7451e7a2a6d5c788ce6d3d"
+          dir="$RUNNER_TEMP/r11-blender"
+          mkdir -p "$dir"
+          cd "$dir"
+          url="https://download.blender.org/release/Blender5.2"
+          name=blender-5.2.5-linux-x64.tar.xz
+          curl --retry 5 --retry-all-errors --connect-timeout 20 --max-time 150 -fLsS "$url/blender-5.2.5.sha256" -o official.sha256
+          curl --retry 5 --retry-all-errors --connect-timeout 20 --max-time 300 -fLsS "$url/$name" -o "$name"
+          sha="$(grep -F "$name" official.sha256 | awk '{print $1}')"
+          test "$sha" = "6a93f1316ea794dec3027129fbc05f48b368184be25a8f993dd0301a6020a204"
+          echo "$sha  $name" | sha256sum -c -
+          echo "BLENDER_OFFICIAL_SHA256=$sha"
+      - name: Transfer exact public archive to independent original-only workers
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r11-official-blender-5-2-5
+          path: ${{ runner.temp }}/r11-blender/blender-5.2.5-linux-x64.tar.xz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  native:
+    name: R11 original body/cloth n=${{ matrix.n }}
+    needs: acquire-blender
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [16, 24]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Download exact-run ephemeral official binary
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r11-official-blender-5-2-5
+          path: ${{ runner.temp }}/r11-blender
+      - name: Independently verify original source and archive in each worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          test "$(git hash-object research/garment-r3-material-load-uv-contact-20261210/native_sleeve.py)" = "fdd960723710a76a6e7451e7a2a6d5c788ce6d3d"
+          path="$RUNNER_TEMP/r11-blender/blender-5.2.5-linux-x64.tar.xz"
+          test -f "$path"
+          echo "6a93f1316ea794dec3027129fbc05f48b368184be25a8f993dd0301a6020a204  $path" | sha256sum -c -
+          tar -xJf "$path" -C "$RUNNER_TEMP/r11-blender"
+          bin="$(find "$RUNNER_TEMP/r11-blender" -maxdepth 2 -type f -name blender | head -1)"
+          test -x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+      - name: Actual native original 72f body/cloth hidden-collision comparison
+        shell: bash
+        env:
+          N: ${{ matrix.n }}
+        run: |
+          set -euo pipefail
+          blender -b -t 2 --python-exit-code 12 --python research/garment-r11-native-body-anchor-20261210/native_body_anchor.py -- "$N"
