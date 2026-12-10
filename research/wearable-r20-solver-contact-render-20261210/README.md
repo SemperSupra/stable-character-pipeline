@@ -29,7 +29,7 @@ The patch lets the existing public R19 runner vary quality alongside cadence. Th
 
 ## Conservative 3D contact comparison
 
-Use an empty Linux scratch directory with GCC, Git, curl and Python. Copy `build.sh`, `probe.cpp` and `evaluate.py` from this checkpoint there. Build from the original upstream files and rerun the R19 sleeve to get `clock-final-positions.json`.
+Use an empty scratch directory on Ubuntu 24.04 with the `noble-updates/universe` package source enabled. The byte-identical probe was built with GCC/G++ `13.3.0-6ubuntu2~24.04.1`, Git, curl, Python and `dpkg-deb`. Copy `build.sh`, `probe.cpp` and `evaluate.py` from this checkpoint there. Build from the original upstream files and rerun the R19 sleeve to get `clock-final-positions.json`.
 
 ```bash
 set -euo pipefail
@@ -51,6 +51,7 @@ for i in 0 1; do
     curl -fsSL "$samples/vertex-face/data_0_$i.csv" -o "benchmark/vf$i.csv"
 done
 bash build.sh
+echo '470a46f5bb72d3e13286f704b16fa17ff8f6640e011b85763e62f15984635781  probe' | sha256sum --check
 python3 -B evaluate.py /path/to/clock-final-positions.json final
 ```
 

@@ -22,7 +22,10 @@ Set `CAPTURE` to the original footwear scratch capture and `BLENDER` to the veri
 ```bash
 scratch=$(mktemp -d)
 revision=781765a2f5f379e6a6b7dfecf3e48893d8284153
-git -C "$(git rev-parse --show-toplevel)" show \
+repo=$(git rev-parse --show-toplevel)
+git -C "$repo" cat-file -e "$revision^{commit}" 2>/dev/null ||
+  git -C "$repo" fetch --no-tags origin "$revision"
+git -C "$repo" show \
   "$revision:research/wearable-footwear-motion-bounds-20261210/rotation.py" > "$scratch/rotation.py"
 cp affine.py ../wearable-footwear-rehearsal-20261210/footwear.py "$scratch/"
 for phase in capture reopen; do

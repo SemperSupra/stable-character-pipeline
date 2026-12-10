@@ -8,4 +8,4 @@ This branch contains the public wearable research and reproduction fixtures. Use
 - [Support handoffs and comparator evidence](research/wearable-footwear-support-evidence-20261210/README.md)
 - [Bounded Blender batching](research/wearable-bounded-blender-batch-20261210/README.md)
 
-Use the pinned sources and scoped commands in each experiment. Keep generated geometry and receipts in local scratch. The DLE records execution, qualification and acceptance separately.
+Use the pinned sources and scoped commands in each experiment. The recipes read prior Git revisions. Use a full checkout of the research branch or fetch each listed commit with `git fetch --no-tags origin <commit>` when using a shallow checkout. Keep generated geometry and receipts in local scratch. The DLE records execution, qualification and acceptance separately.

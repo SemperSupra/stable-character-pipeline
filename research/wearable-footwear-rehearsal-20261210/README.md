@@ -23,6 +23,9 @@ Each side has a supported plantar witness per tick across stance and transition.
 ## Compare swept CPU candidate sets
 
 ```bash
+revision=8ce1a98d280a7fda407ea833f575e7e8fbf4fa52
+git -C "$repo" cat-file -e "$revision^{commit}" 2>/dev/null ||
+  git -C "$repo" fetch --no-tags origin "$revision"
 mkdir "$scratch/broadphase"
 cp broadphase/{run.sh,footwear.cpp,geometry.py} "$scratch/broadphase/"
 ln -s "$repo" "$scratch/broadphase/public"
