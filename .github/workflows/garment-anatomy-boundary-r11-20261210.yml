@@ -1,0 +1,32 @@
+name: Garment R11 body-surface anchors fit contact assembly qualification
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/garment-anatomy-boundary-r11-20261210.yml'
+      - 'research/garment-anatomy-boundary-r11-20261210/**'
+permissions:
+  contents: read
+
+jobs:
+  source-original:
+    name: R11 original ${{ matrix.lane }} standalone test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [anchors, fit, contact, assembly]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Test exact head original body/material interface
+        working-directory: research/garment-anatomy-boundary-r11-20261210
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          go version
+          go test -count=1 -v ./${{ matrix.lane }}
+          go vet ./${{ matrix.lane }}
+          echo "PASS_NARROW source-original body/garment API only, no native anatomy, clinical pressure, real cloth acceptance"
