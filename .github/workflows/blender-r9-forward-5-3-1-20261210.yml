@@ -1,0 +1,53 @@
+name: Blender R9 5.3.1 stable forward material-render challenger
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/blender-r9-forward-5-3-1-20261210.yml'
+      - 'research/blender-r9-forward-5-3-1-20261210/**'
+permissions:
+  contents: read
+jobs:
+  native:
+    name: 5.3.1 stable forward ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [render]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Acquire official stable Blender 5.3.1 SHA-verified binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 -m py_compile research/blender-r9-forward-5-3-1-20261210/native_challenger.py
+          dir="$RUNNER_TEMP/r9-forward"
+          mkdir -p "$dir"
+          cd "$dir"
+          name='blender-5.3.1-stable+v53.6dba84d904e6-linux.x86_64-release.tar.xz'
+          url='https://cdn.builder.blender.org/download/daily/blender-5.3.1-stable%2Bv53.6dba84d904e6-linux.x86_64-release.tar.xz'
+          curl --retry 2 --retry-all-errors --connect-timeout 20 --max-time 120 -fLsS "$url.sha256" -o source.sha256
+          hash="$(grep -oE '[0-9a-f]{64}' source.sha256 | head -1)"
+          [[ "$hash" =~ ^[0-9a-f]{64}$ ]]
+          # First actual official buildbot run #48498885241 verified this pin
+          # from the matching source SHA256 sidecar; lock exact stable build.
+          test "$hash" = "6ba1278e239482c1e0898fff2d6ab668dadbeb0fcd853b2da141fed3839e4d4d"
+          curl --retry 2 --retry-all-errors --connect-timeout 20 --max-time 300 -fLsS "$url" -o "$name"
+          printf '%s  %s\n' "$hash" "$name" | sha256sum -c -
+          echo "BLENDER_5_3_1_BUILDBOT_SHA256=$hash"
+          tar -xJf "$name"
+          bin="$(find "$dir" -maxdepth 3 -type f -name blender | head -1)"
+          test -x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+      - name: Actual native 5.3.1 source-original first RED
+        shell: bash
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          blender -b -t 2 --python-exit-code 12 --python research/blender-r9-forward-5-3-1-20261210/native_challenger.py -- "$LANE"
