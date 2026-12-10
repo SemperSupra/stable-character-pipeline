@@ -20,10 +20,30 @@ def census():
     meshes=[o for o in bpy.data.objects if o.type=="MESH"]
     total_vertices=sum(len(x.data.vertices) for x in meshes)
     total_faces=sum(len(x.data.polygons) for x in meshes)
+    # glTF uses triangles; Blender may restore some original polygons as
+    # quads. Compare triangulation-equivalent indexed faces, not polygon
+    # count alone, so a missing section cannot hide behind retessellation.
+    equivalent_triangles=sum(max(0,len(poly.vertices)-2)
+                             for obj in meshes for poly in obj.data.polygons)
     named=sum(bool(o.get("source")) for o in meshes)
     sided=sum(o.get("side") in ("left","right","midline") for o in meshes)
+    bpy.context.view_layer.update()
+    bounds_min=[math.inf]*3
+    bounds_max=[-math.inf]*3
+    for obj in meshes:
+        transform=obj.matrix_world
+        for vertex in obj.data.vertices:
+            world=transform @ vertex.co
+            for i in range(3):
+                value=float(world[i])
+                need(math.isfinite(value),"nonfinite world-space anatomy vertex")
+                bounds_min[i]=min(bounds_min[i],value)
+                bounds_max[i]=max(bounds_max[i],value)
+    bounds={"min_m":[round(x,7) for x in bounds_min],
+            "max_m":[round(x,7) for x in bounds_max]}
     return {"mesh_objects":len(meshes),"vertices":total_vertices,
-            "faces":total_faces,"source_extras_objects":named,
+            "faces":total_faces,"triangles_from_polygons":equivalent_triangles,
+            "world_bounds_m":bounds,"source_extras_objects":named,
             "sided_extras_objects":sided,"armatures":sum(o.type=="ARMATURE" for o in bpy.data.objects),
             "shape_key_owners":sum(bool(o.data.shape_keys) for o in meshes)}
 
@@ -43,8 +63,9 @@ def main():
     result=bpy.ops.import_scene.gltf(filepath=str(source))
     need("FINISHED" in result,"real Blender glTF import failed")
     first=census()
-    need(first["mesh_objects"]>=600 and first["vertices"]>=400000 and
-         first["faces"]>=800000,"source geometry lost during Blender import")
+    need(first["mesh_objects"]==634 and first["vertices"]==486005 and
+         first["triangles_from_polygons"]==984688,
+         "source geometry/triangulated topology not conserved by Blender import")
     # Do NOT infer non-existing rig/animation from these static meshes.
     with tempfile.TemporaryDirectory(prefix="scp-r014-public-donor-") as workdir:
         outfile=Path(workdir)/"ecorche-ephemeral-original.blend"
