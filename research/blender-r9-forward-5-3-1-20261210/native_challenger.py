@@ -19,7 +19,7 @@ def material(name,color,dispersion):
     shader=m.node_tree.nodes.get("Principled BSDF")
     need(shader is not None,"Principled shader missing")
     names=[s.name for s in shader.inputs]
-    dispersion_socket=shader.inputs.get("Dispersion Scale")
+    dispersion_socket=shader.inputs.get("Transmission Dispersion Scale")
     need(dispersion_socket is not None,
          "5.3.1 dispersion socket absent; cannot qualify feature")
     dispersion_socket.default_value=dispersion
@@ -27,8 +27,8 @@ def material(name,color,dispersion):
     shader.inputs["Transmission Weight"].default_value=1
     shader.inputs["Roughness"].default_value=.08
     shader.inputs["Thin Wall"].default_value=True
-    if shader.inputs.get("Abbe Number") is not None:
-        shader.inputs["Abbe Number"].default_value=45
+    if shader.inputs.get("Transmission Dispersion Abbe Number") is not None:
+        shader.inputs["Transmission Dispersion Abbe Number"].default_value=45
     return m,names
 
 def init():

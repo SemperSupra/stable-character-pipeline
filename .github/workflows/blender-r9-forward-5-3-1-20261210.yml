@@ -34,6 +34,9 @@ jobs:
           curl --retry 2 --retry-all-errors --connect-timeout 20 --max-time 120 -fLsS "$url.sha256" -o source.sha256
           hash="$(grep -oE '[0-9a-f]{64}' source.sha256 | head -1)"
           [[ "$hash" =~ ^[0-9a-f]{64}$ ]]
+          # First actual official buildbot run #48498885241 verified this pin
+          # from the matching source SHA256 sidecar; lock exact stable build.
+          test "$hash" = "6ba1278e239482c1e0898fff2d6ab668dadbeb0fcd853b2da141fed3839e4d4d"
           curl --retry 2 --retry-all-errors --connect-timeout 20 --max-time 300 -fLsS "$url" -o "$name"
           printf '%s  %s\n' "$hash" "$name" | sha256sum -c -
           echo "BLENDER_5_3_1_BUILDBOT_SHA256=$hash"
