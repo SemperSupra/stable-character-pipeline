@@ -1,0 +1,45 @@
+name: Wearable R16 native rebracket and new grid holdouts
+on:
+  pull_request:
+    paths:
+      - 'research/wearable-r16-native-rebracket-20261210/**'
+      - '.github/workflows/wearable-r16-native-rebracket-20261210.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify frozen source and official Blender archive
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          root=research/native-blender-sew-plane-20261209
+          test "$(git hash-object "$root/screen.py")" = 7ce72b04fa1088b698ed7bcbc81fbbe8815486b9
+          test "$(git hash-object "$root/coupon.py")" = 81b891ae25d61068afca8ad6f563786e24a615e0
+          test "$(git hash-object "$root/coupon_directional.py")" = 4df5a38581e4e3cb1594a3c5255deb935e85725e
+          test "$(git hash-object research/native-cloth-coupled-holdout/holdout.py)" = c99d406366a495c63da3f20735bc419ff6c99a92
+          test "$(git hash-object research/wearable-r15-native-target-holdout-20261210/target.py)" = 18b648d2565222722ac71b736cb384dc6d91ee06
+          dir="$RUNNER_TEMP/r16-blender"
+          mkdir -p "$dir"
+          cd "$dir"
+          url="https://download.blender.org/release/Blender5.2"
+          name=blender-5.2.5-linux-x64.tar.xz
+          curl --retry 5 --retry-all-errors --connect-timeout 20 --max-time 150 -fLsS "$url/blender-5.2.5.sha256" -o official.sha256
+          curl --retry 5 --retry-all-errors --connect-timeout 20 --max-time 300 -fLsS "$url/$name" -o "$name"
+          sha="$(grep -F "$name" official.sha256 | awk '{print $1}')"
+          test "$sha" = 6a93f1316ea794dec3027129fbc05f48b368184be25a8f993dd0301a6020a204
+          echo "$sha  $name" | sha256sum -c -
+          tar -xJf "$name"
+          bin="$(find "$dir" -maxdepth 2 -type f -name blender | head -1)"
+          test -x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+      - name: Native target calibration and frozen grid/load holdout
+        run: |
+          set -euo pipefail
+          blender -b -t 2 --python-exit-code 12 --python research/wearable-r16-native-rebracket-20261210/target.py
