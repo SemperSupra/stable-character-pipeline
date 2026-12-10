@@ -1,0 +1,85 @@
+name: Vocal R13-B native Go scene and independent PCM marker observer
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/sourceadapter/scenecritic/**'
+      - 'experiments/vocal-multiview/sourceadapter/cmd/scenecritic/**'
+      - 'experiments/vocal-multiview/sourceadapter/cmd/scenecritic-fixtures/**'
+      - '.github/workflows/vocal-r13-native-scene-critic.yml'
+permissions:
+  contents: read
+jobs:
+  native-independent-pcm-observer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Pinned read-only actual PR test-merge source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Immutable original public Go Audio Foundry scene donor
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: 4196d34573dcfc29b9c8a8f027f775d7239951e5
+          path: donor-scene
+          persist-credentials: false
+      - name: Native Go race/vet and original synthetic observer binaries
+        working-directory: experiments/vocal-multiview/sourceadapter
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+        run: |
+          set -euo pipefail
+          go test -race -count=1 ./...
+          go vet ./...
+          go build -o "$RUNNER_TEMP/critic-fixtures" ./cmd/scenecritic-fixtures
+          go build -o "$RUNNER_TEMP/scene-critic" ./cmd/scenecritic
+      - name: Actual existing Go scene tests and FFmpeg prerequisite
+        working-directory: donor-scene/audio-foundry
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+        run: |
+          set -euo pipefail
+          go test -race -count=1 ./scene
+          go vet ./scene ./cmd/scene
+          go build -o "$RUNNER_TEMP/native-go-scene" ./cmd/scene
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get -qq update
+            sudo DEBIAN_FRONTEND=noninteractive apt-get -y -q install --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+      - name: Real native Go mix and independent actor-coded PCM oracle/mutations
+        shell: bash
+        run: |
+          set -euo pipefail
+          SD='experiments/vocal-multiview/sourceadapter'
+          ROOT="$RUNNER_TEMP/r13-native-critic"
+          mkdir -p "$ROOT"
+          "$RUNNER_TEMP/critic-fixtures" -out "$ROOT/mock-fixtures"
+          cp "$SD/scenecritic/testdata/frozen-original-markers.json" "$ROOT/frozen-original-markers.json"
+          cmp "$ROOT/frozen-original-markers.json" "$ROOT/mock-fixtures/expected-generated.json"
+          "$RUNNER_TEMP/native-go-scene" plan -assets "$ROOT/mock-fixtures" \
+            -manifest "$ROOT/mock-fixtures/scene.json" > "$ROOT/scene.plan.json"
+          "$RUNNER_TEMP/native-go-scene" render -assets "$ROOT/mock-fixtures" \
+            -manifest "$ROOT/mock-fixtures/scene.json" -out "$ROOT/mixed.wav" > "$ROOT/scene.render.json"
+          "$RUNNER_TEMP/scene-critic" -expected "$ROOT/frozen-original-markers.json" \
+            -sources "$ROOT/mock-fixtures" -wav "$ROOT/mixed.wav" > "$ROOT/critic.receipt.json"
+          python3 "$SD/scenecritic/oracle.py" "$ROOT"
+          python3 "$SD/scenecritic/mutants.py" "$ROOT"
+          for mutant in "$ROOT"/mutants/*.wav; do
+            if "$RUNNER_TEMP/scene-critic" -expected "$ROOT/frozen-original-markers.json" \
+              -sources "$ROOT/mock-fixtures" -wav "$mutant" > "$ROOT/failed_stdout" 2> "$ROOT/failed_stderr"; then
+              echo "ERROR: actual native WAV mutant admitted: $mutant"; exit 1
+            fi
+            grep -q '^MIX_OBSERVER_REJECTED' "$ROOT/failed_stderr"
+          done
+          if python3 -O "$SD/scenecritic/oracle.py" "$ROOT" > "$ROOT/optimized.log" 2>&1; then
+            echo 'ERROR: optimized Python bypassed PCM critic'; exit 1
+          fi
+          grep -q 'optimized Python disables independent PCM observer assertions' "$ROOT/optimized.log"
+          sha256sum "$ROOT/mixed.wav" "$ROOT/critic.receipt.json"
+          echo 'PASS native source-bound actor-coded PCM, observed shared rendering latency and four audio mutants; NO physics or perceptual validation'
