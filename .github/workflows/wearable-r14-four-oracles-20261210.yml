@@ -1,0 +1,32 @@
+name: Wearable R14 independent material contact fastener and gas-restraint oracles
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/wearable-r14-four-oracles-20261210.yml'
+      - 'research/wearable-r14-four-oracles-20261210/**'
+permissions:
+  contents: read
+
+jobs:
+  oracle:
+    name: R14 original ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [coupon, contact, fasteners, bladder]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Run exact original independent oracle and negative controls
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 --version
+          test "$(git hash-object research/wearable-r13-mass-contact-20261210/radial_critic.py)" = "968d57afe35bc70d2a7c1fed291e0eaab91d75ec"
+          python3 "research/wearable-r14-four-oracles-20261210/$LANE.py"
