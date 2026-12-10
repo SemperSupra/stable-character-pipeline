@@ -99,11 +99,29 @@ def attach_solver(obj,sphere,solver):
     check(len(candidates)==1,"XPBD collection input missing")
     getattr(mod.properties.inputs,candidates[0].identifier).value=col
     obj.update_tag()
+    # The high-level asset nests XPBD Simulation rather than exposing the
+    # low-level solver at its top level. Audit nested official node groups;
+    # neither API registration nor a superficial zero-node count is proof.
+    seen=set()
+    work=[dynamics]
+    solver_groups=[]
+    xpbd_nodes=0
+    while work:
+        tree_candidate=work.pop()
+        if tree_candidate.name_full in seen:continue
+        seen.add(tree_candidate.name_full)
+        solver_groups.append(tree_candidate.name_full)
+        for node in tree_candidate.nodes:
+            if node.bl_idname=="GeometryNodeXPBDSolver":
+                xpbd_nodes+=1
+            if node.type=="GROUP" and node.node_tree is not None:
+                work.append(node.node_tree)
+    check(xpbd_nodes>=1,"official Cloth Dynamics did not contain an actual XPBD Solver")
     return {"source":"official-bundled-experimental-node-group",
             "asset_sha256":asset_hash,
             "nodes":len(tree.nodes),
-            "xpbd_node_count":sum(n.bl_idname=="GeometryNodeXPBDSolver"
-                 for n in dynamics.nodes)}
+            "xpbd_nested_node_count":xpbd_nodes,
+            "xpbd_source_groups":sorted(solver_groups)}
 
 def setup(solver,with_collider):
     bpy.ops.wm.read_factory_settings(use_empty=True)
