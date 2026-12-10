@@ -1,0 +1,55 @@
+name: Garment R3 original cyclic material, closure load, UV rebind and native body clearance
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/garment-r3-material-load-uv-contact-20261210.yml'
+      - 'research/garment-r3-material-load-uv-contact-20261210/**'
+permissions:
+  contents: read
+jobs:
+  source-original:
+    name: Analytical ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [relaxation, closures, uvrebind]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Exact source and first RED
+        working-directory: research/garment-r3-material-load-uv-contact-20261210
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          go version
+          go test -count=1 -v ./${{ matrix.lane }}
+          go vet ./${{ matrix.lane }}
+          echo "PASS_NARROW source-original Go only"
+
+  native-sleeve:
+    name: Native moving-cylinder clearance witness
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify source and pinned Blender
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 -m py_compile research/garment-r3-material-load-uv-contact-20261210/native_sleeve.py
+          timeout 90s sudo apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -qq update
+          version="4.0.2+dfsg-1ubuntu8"
+          timeout 240s sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -y -qq install --no-install-recommends "blender=$version"
+          dpkg-query -W blender
+          echo "aab13f2e20400a7bc161813151acfe4586889aa964624f7a0bcfdfc066f9749d  $(command -v blender)" | sha256sum -c -
+      - name: Native original non-human pressure-proxy falsifier
+        run: |
+          set -euo pipefail
+          blender -b -t 2 --python-exit-code 12 --python research/garment-r3-material-load-uv-contact-20261210/native_sleeve.py -- 16
