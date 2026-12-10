@@ -1,0 +1,64 @@
+name: Blender R8 latest LTS 5.2.5 official native source and garment regression
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/blender-r8-lts-5-2-5-evaluation-20261210.yml'
+      - 'research/blender-r8-lts-5-2-5-evaluation-20261210/**'
+permissions:
+  contents: read
+jobs:
+  native:
+    name: Official 5.2.5 LTS ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [api, r7-regression]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Fetch and verify official Blender 5.2.5 archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 -m py_compile research/blender-r8-lts-5-2-5-evaluation-20261210/feature_probe.py
+          v=5.2.5
+          base=https://download.blender.org/release/Blender5.2
+          mkdir -p "$RUNNER_TEMP/r8-blender"
+          cd "$RUNNER_TEMP/r8-blender"
+          curl --retry 3 --retry-all-errors --connect-timeout 20 --max-time 120 -fLsS "$base/blender-$v.sha256" -o source.sha256
+          tarball="blender-$v-linux-x64.tar.xz"
+          curl --retry 3 --retry-all-errors --connect-timeout 20 --max-time 300 -fLsS "$base/$tarball" -o "$tarball"
+          hash="$(grep -F "$tarball" source.sha256 | awk '{print $1}')"
+          [[ "$hash" =~ ^[0-9a-f]{64}$ ]]
+          # First hosted run #48497289964 verified this exact value against
+          # Blender's published 5.2.5 sha256 manifest. Pin fail-closed.
+          test "$hash" = "6a93f1316ea794dec3027129fbc05f48b368184be25a8f993dd0301a6020a204"
+          printf '%s  %s\n' "$hash" "$tarball" | sha256sum -c -
+          echo "BLENDER_5_2_5_OFFICIAL_SOURCE_ARCHIVE_SHA256=$hash"
+          tar -xJf "$tarball"
+          bin="$(find "$RUNNER_TEMP/r8-blender" -maxdepth 2 -type f -name blender | head -1)"
+          test -x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+      - name: Independent bounded original native qualification
+        shell: bash
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          case "$LANE" in
+            api)
+              blender -b -t 2 --python-exit-code 12 --python research/blender-r8-lts-5-2-5-evaluation-20261210/feature_probe.py
+              ;;
+            r7-regression)
+              p=research/garment-r7-native-format-physics-20261210
+              blender -b -t 2 --python-exit-code 12 --python "$p/glb_regions.py"
+              blender -b -t 2 --python-exit-code 12 --python "$p/usd_regions.py"
+              blender -b -t 2 --python-exit-code 12 --python "$p/hidden_collision.py" -- 5
+              ;;
+            *) echo "Invalid lane"; exit 2 ;;
+          esac
