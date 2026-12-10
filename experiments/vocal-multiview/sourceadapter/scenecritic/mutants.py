@@ -31,7 +31,7 @@ def main(root):
     c=s.copy();c[170000:170480]=[8000]*480;save('phantom_fourth_actor',c)
     c=s.copy();stB=second['source_start_sample']+second['local_marker_sample']+lag
     c[stB:stB+480]=[10000]*480;c[start:start+480]=[7000]*480;save('actor_signature_swapped',c)
-    print('PASS_SYNTHETIC_ADVERSARIAL_MUTANTS 4 source-local perturbations, native 239-sample latency measured not assumed')
+    print(f'PASS_SYNTHETIC_ADVERSARIAL_MUTANTS 4 source-local perturbations measured_common_latency_samples={lag} pipeline_version_dependent=true')
 if __name__=='__main__':
     if len(sys.argv)!=2:raise SystemExit('usage: mutants.py <root>')
     main(sys.argv[1])
