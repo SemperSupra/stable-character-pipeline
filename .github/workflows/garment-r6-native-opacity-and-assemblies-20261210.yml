@@ -1,0 +1,38 @@
+name: Garment R6 native opacity and multimaterial wearable rehydration
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/garment-r6-native-opacity-and-assemblies-20261210.yml'
+      - 'research/garment-r6-native-opacity-and-assemblies-20261210/**'
+permissions:
+  contents: read
+jobs:
+  native:
+    name: Native original ${{ matrix.lane }} proof
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [opacity, assembly]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Acquire pinned original Blender and verify head
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 -m py_compile research/garment-r6-native-opacity-and-assemblies-20261210/native.py
+          timeout 90s sudo apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -qq update
+          version="4.0.2+dfsg-1ubuntu8"
+          timeout 240s sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -y -qq install --no-install-recommends "blender=$version"
+          dpkg-query -W blender
+          echo "aab13f2e20400a7bc161813151acfe4586889aa964624f7a0bcfdfc066f9749d  $(command -v blender)" | sha256sum -c -
+      - name: Execute native original first-RED
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          blender -b -t 2 --python-exit-code 12 --python research/garment-r6-native-opacity-and-assemblies-20261210/native.py -- "$LANE"
