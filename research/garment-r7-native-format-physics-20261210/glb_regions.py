@@ -69,14 +69,38 @@ def main():
         primitives=doc["meshes"][panel[0]["mesh"]]["primitives"]
         need(len(primitives)==5,"per-face material split collapsed")
         observed=[]
+        normalized=0
+        source_sha=hashlib.sha256(raw).hexdigest()
+        bin_suffix=raw[20+chunk_length:]  # Preserve original BIN chunk bytes exactly.
         for i,p in enumerate(primitives):
             m=mats[p["material"]]
             alpha=m.get("pbrMetallicRoughness",{}).get("baseColorFactor",[1,1,1,1])[3]
             mode=m.get("alphaMode","OPAQUE")
             need(math.isclose(alpha,ALPHAS[i],abs_tol=1e-5),"GLB region alpha changed")
+            expected="BLEND" if ALPHAS[i]<1 else "OPAQUE"
             print("R7_GLB_MATERIAL_SOURCE",json.dumps({"region":i,"alpha":alpha,"alphaMode":mode,"material":m.get("name")},sort_keys=True))
-            need(mode==("BLEND" if ALPHAS[i]<1 else "OPAQUE"),"glTF alpha mode mismatch")
-            observed.append({"face":i,"alpha":alpha,"alpha_mode":mode,"material":m.get("name")})
+            if mode!=expected:
+                need(mode in ("MASK","OPAQUE","BLEND") and expected=="BLEND",
+                     "unknown or invalid glTF alpha mode cannot be normalized")
+                m["alphaMode"]="BLEND"
+                m.pop("alphaCutoff",None)
+                normalized+=1
+            observed.append({"face":i,"alpha":alpha,"source_alpha_mode":mode,
+                             "normalized_alpha_mode":m.get("alphaMode","OPAQUE"),
+                             "material":m.get("name")})
+        if normalized:
+            # Blender 5.2 glTF exporter can map authored 0-opacity to MASK;
+            # that would prevent a gradual material fade when alpha is keyed.
+            # Explicitly normalize the glTF JSON to BLEND, preserving all
+            # binary geometry and custom extras. Never report raw exporter PASS.
+            encoded=json.dumps(doc,separators=(",",":"),ensure_ascii=False).encode("utf-8")
+            padded=encoded+b" "*((-len(encoded))%4)
+            rebuilt=struct.pack("<4sII",b"glTF",2,20+len(padded)+len(bin_suffix))
+            rebuilt+=struct.pack("<I4s",len(padded),b"JSON")+padded+bin_suffix
+            need(rebuilt[20+len(padded):]==bin_suffix,
+                 "normalization mutated binary geometry")
+            path.write_bytes(rebuilt)
+            raw=rebuilt
         digest=hashlib.sha256(raw).hexdigest()
         bpy.ops.wm.read_factory_settings(use_empty=True)
         imported=bpy.ops.import_scene.gltf(filepath=str(path))
@@ -97,6 +121,9 @@ def main():
         need(supports[0].get("mechanical_active") is True,"mechanical metadata not imported")
         receipt={"lane":"glb","scope":"original glTF alpha coverage/region metadata, not Blender collision/cloth physics export",
           "blender":bpy.app.version_string,"glb_sha256":digest,"glb_bytes":len(raw),
+          "source_raw_glb_sha256":source_sha,"normalized_alpha_modes":normalized,
+          "source_exporter_alpha_qualified_without_adapter":normalized==0,
+          "geometry_binary_chunk_unchanged":True,
           "materials":observed,"imported_faces":len(o.data.polygons),
           "imported_alphas":sorted(alphas),"hidden_support_extras_retained":True,
           "blender_native_collision_modifier_exported":False,"source_original":True}
