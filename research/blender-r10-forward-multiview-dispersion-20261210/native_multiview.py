@@ -10,6 +10,7 @@ import hashlib
 import importlib.util
 import json
 import math
+import sys
 import tempfile
 from pathlib import Path
 
@@ -108,7 +109,8 @@ def run(view,original):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--view",type=float,choices=[-.35,0,.35],required=True)
-    view=parser.parse_args().view
+    need("--" in sys.argv,"Blender script argument boundary missing")
+    view=parser.parse_args(sys.argv[sys.argv.index("--")+1:]).view
     mod,source_hash=module_source()
     result=run(view,mod)
     result["r9_original_forward_sha256"]=source_hash
