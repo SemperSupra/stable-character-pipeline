@@ -1,0 +1,64 @@
+name: Vocal R14 public source-identity and scene-critic join
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/sourceadapter/integrationr14/**'
+      - '.github/workflows/vocal-r14-joined-r13.yml'
+permissions:
+  contents: read
+jobs:
+  original-r13-source-join:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Pinned read-only actual PR test-merge
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Verify unchanged original A and B donor Git blob identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import subprocess
+          refs={
+            '.github/workflows/vocal-r13-scene-event-bridge.yml':'fccc1d50a1a423101684c1bbee2ef39e6d4154e8',
+            'experiments/vocal-multiview/sourceadapter/cmd/sceneeventbridge/main.go':'ec0503e611ae43682defafb522106aa56c036a48',
+            'experiments/vocal-multiview/sourceadapter/sceneeventbridge/README.md':'57abf05372d640389b29ae25354d9c36a198d41b',
+            'experiments/vocal-multiview/sourceadapter/sceneeventbridge/bridge.go':'368c131f827b1e00c2ca5808649b314b404f521c',
+            'experiments/vocal-multiview/sourceadapter/sceneeventbridge/bridge_test.go':'ff0d2b4c8fdf71e39d67a66699b25403e5afcd39',
+            'experiments/vocal-multiview/sourceadapter/sceneeventbridge/oracle.py':'8bd4524750a2ccf83785436198ee22dfebe44a45',
+            'experiments/vocal-multiview/sourceadapter/sceneeventbridge/testdata/exact-cues-v2.json':'9e7ee0afc1f89f7b08b072494e0c28900321dcc9',
+            'experiments/vocal-multiview/sourceadapter/sceneeventbridge/testdata/frozen-original-sources.json':'0e554478dd7d5de0631c500413480b4dbb0aa375',
+            '.github/workflows/vocal-r13-native-scene-critic.yml':'2ea099f040962d03b9c36187a9bd16115f4b6cdc',
+            'experiments/vocal-multiview/sourceadapter/cmd/scenecritic-fixtures/main.go':'6698ba57b970a156a836bc89ec8f6ef01437efe5',
+            'experiments/vocal-multiview/sourceadapter/cmd/scenecritic/main.go':'6b311dd8bf6b5322cd677a4f87f9b6ccbda701e4',
+            'experiments/vocal-multiview/sourceadapter/scenecritic/README.md':'61aa3cce9f8ecb36b2e1e5a6217220df97bb1a1c',
+            'experiments/vocal-multiview/sourceadapter/scenecritic/critic.go':'f3cb0683e73a685a2aaa35ee88b1ac8eeb2e381f',
+            'experiments/vocal-multiview/sourceadapter/scenecritic/critic_test.go':'32bd1cecbd6d006ffd5aa10eed4373558eb9d8e8',
+            'experiments/vocal-multiview/sourceadapter/scenecritic/fixtures.go':'3635011cc1a9ed94e80fd134cafb42c5e8c1bd19',
+            'experiments/vocal-multiview/sourceadapter/scenecritic/mutants.py':'adc011871d26fb852fc6c1e2a8556c65036e8dab',
+            'experiments/vocal-multiview/sourceadapter/scenecritic/observer.go':'33271fe6dc582b1a5b4779f34508305638782fc8',
+            'experiments/vocal-multiview/sourceadapter/scenecritic/oracle.py':'e57b6ae2e0c8ff7ea17d3bf3a2613cd2840fd9b0',
+            'experiments/vocal-multiview/sourceadapter/scenecritic/riff.go':'9137989377631ae3fe6529debbcfb1cb3c85cce1',
+            'experiments/vocal-multiview/sourceadapter/scenecritic/testdata/frozen-original-markers.json':'dba5ea8bc65f6eaf1701dd08bb1baaa2fc110fa1',
+          }
+          assert len(refs)==20
+          for path,sha in refs.items():
+            actual=subprocess.check_output(['git','hash-object',path],text=True).strip()
+            if actual!=sha: raise RuntimeError(f'ORIGINAL_DONOR_BLOB_MISMATCH {path} {actual} != {sha}')
+          print('PASS 20 original exact Git blobs from qualified independent R13-A/B source heads; no copied/rewritten donor')
+          PY
+      - name: Run source-neutral original Go race and independent causal source separation tests
+        working-directory: experiments/vocal-multiview/sourceadapter
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -race -count=1 ./...
+          go vet ./...
+          go test -race -count=1 -v ./integrationr14
+          echo 'PASS R14 R13-A/B same-name distinct-source SHA custody, R10 initial HOLD, v1/v2 exact cue boundary and malformed sample rate'
