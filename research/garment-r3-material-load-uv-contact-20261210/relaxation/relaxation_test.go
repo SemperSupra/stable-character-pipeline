@@ -87,7 +87,7 @@ func TestTemporalResolutionSensitivityAndInvalidModel(t *testing.T){
  a:=Law{100,120,math.NaN()}
  if _,ok:=a.Hold(.2,0);ok{t.Fatal("NaN accepted")}
  if _,ok:=FitHold(.2,1,[3]float64{10,10,10});ok{t.Fatal("flat hold falsely identified")}
- if _,ok:=FitHold(.2,1,[3]float64{10,8,7.99});ok{t.Fatal("nonpositive equilibrium falsely identified")}
+ if _,ok:=FitHold(.2,1,[3]float64{10,6,1});ok{t.Fatal("non-decaying step falsely identified")}
  if _,_,ok:=l.Advance(State{},math.Inf(1),.01);ok{t.Fatal("nonfinite strain accepted")}
  if _,_,ok:=l.Advance(State{},.2,0);ok{t.Fatal("zero dt accepted")}
 }
