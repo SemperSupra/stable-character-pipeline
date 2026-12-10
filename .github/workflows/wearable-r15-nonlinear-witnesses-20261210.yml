@@ -1,0 +1,30 @@
+name: Wearable R15 independent nonlinear witnesses
+on:
+  pull_request:
+    paths:
+      - 'research/wearable-r15-nonlinear-witnesses-20261210/**'
+      - '.github/workflows/wearable-r15-nonlinear-witnesses-20261210.yml'
+permissions:
+  contents: read
+jobs:
+  witness:
+    name: R15 ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [contact, fastener, gas]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Run exact independent witness
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 --version
+          python3 "research/wearable-r15-nonlinear-witnesses-20261210/$LANE.py"
