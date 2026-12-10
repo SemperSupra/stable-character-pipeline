@@ -63,6 +63,7 @@ def main():
     result=bpy.ops.import_scene.gltf(filepath=str(source))
     need("FINISHED" in result,"real Blender glTF import failed")
     first=census()
+    print("R014_NATIVE_TRIANGULATION_OBSERVATION",json.dumps(first,sort_keys=True,allow_nan=False))
     need(first["mesh_objects"]==634 and first["vertices"]==486005 and
          first["triangles_from_polygons"]==984688,
          "source geometry/triangulated topology not conserved by Blender import")
