@@ -25,10 +25,11 @@ def material(name,color,dispersion):
     dispersion_socket.default_value=dispersion
     shader.inputs["Base Color"].default_value=tuple(color)+(1.,)
     shader.inputs["Transmission Weight"].default_value=1
-    shader.inputs["Roughness"].default_value=.08
-    shader.inputs["Thin Wall"].default_value=True
+    shader.inputs["Roughness"].default_value=.06
+    shader.inputs["IOR"].default_value=2.4
+    shader.inputs["Thin Wall"].default_value=False
     if shader.inputs.get("Transmission Dispersion Abbe Number") is not None:
-        shader.inputs["Transmission Dispersion Abbe Number"].default_value=45
+        shader.inputs["Transmission Dispersion Abbe Number"].default_value=12
     return m,names
 
 def init():
@@ -37,7 +38,7 @@ def init():
          "official 5.3.1 runtime pin mismatch")
     s=bpy.context.scene
     s.render.engine="CYCLES"
-    s.cycles.samples=32
+    s.cycles.samples=96
     if hasattr(s.cycles,"use_denoising"):s.cycles.use_denoising=False
     for v in s.view_layers:
         if hasattr(v,"cycles") and hasattr(v.cycles,"use_denoising"):
@@ -102,13 +103,18 @@ def main_render():
     background=bpy.context.object
     background.name="OriginalPatternReference"
     background.data.materials.append(source_background())
-    bpy.ops.mesh.primitive_plane_add(size=1.6,location=(0,0,.2))
+    # Solid refractive original test body: a zero-thickness plane under a
+    # Thin Wall transmission setting cannot demonstrate optical dispersion.
+    # This sphere produces optical path-length and Fresnel variation.
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32,ring_count=16,
+                                        radius=.58,location=(0,0,.73))
     panel=bpy.context.object
-    panel.name="OriginalTransmissiveSpeculativeVisor"
+    panel.name="OriginalTransmissiveSolidReference"
     panel["source_original"]=True
     panel["mechanically_present"]=True
     panel.modifiers.new("OriginalCollisionStillExists","COLLISION")
     samples=[]
+    frame_pixels=[]
     with tempfile.TemporaryDirectory(prefix="scp-r9-5.3-forward-") as dirname:
         folder=Path(dirname)
         for label,dispersion in [("none",0.),("strong",1.)]:
@@ -121,22 +127,37 @@ def main_render():
             need(output.exists() and output.stat().st_size>100,"Cycles output missing")
             im=bpy.data.images.load(str(output),check_existing=False)
             try:
-                pixel=[sum(float(im.pixels[4*(64*y+x)+ch]) for y in range(28,36)
+                rgba=[float(v) for v in im.pixels[:]]
+                pixel=[sum(rgba[4*(64*y+x)+ch] for y in range(28,36)
                            for x in range(28,36))/64 for ch in range(3)]
+                image_rgb=[rgba[4*i+c] for i in range(64*64) for c in range(3)]
             finally:bpy.data.images.remove(im)
-            need(all(math.isfinite(x) and 0<=x<=1 for x in pixel),"bad native pixels")
+            need(all(math.isfinite(x) and 0<=x<=1 for x in image_rgb),
+                 "bad native image samples")
             need(panel["mechanically_present"] and
                  any(m.type=="COLLISION" for m in panel.modifiers) and
-                 len(panel.data.vertices)==4,"fictional optic changed mechanical identity")
+                 len(panel.data.vertices)>100,"optics altered native source geometry")
+            frame_pixels.append(image_rgb)
             samples.append({"name":label,"dispersion_scale":dispersion,
                  "rgb":pixel,"sha256":hashlib.sha256(output.read_bytes()).hexdigest(),
                  "image_bytes":output.stat().st_size})
     contrast=math.dist(samples[0]["rgb"],samples[1]["rgb"])
+    diffs=[abs(a-b) for a,b in zip(frame_pixels[0],frame_pixels[1])]
+    rms=math.sqrt(sum(d*d for d in diffs)/len(diffs))
+    changed=sum(x>.01 for x in diffs)
+    # This is a true holdout against the prior center-only false-negative.
+    # Require meaningful whole-image contrast, not only different PNG bytes.
+    need(rms>.002 and changed>50,
+         "full-frame solid optical dispersion remains unobserved")
     print("R9_FORWARD_RECEIPT_BEGIN")
     print(json.dumps({"scope":"original forward native 5.3.1 Cycles dispersion 64px optical feature, NOT measured visor material",
       "blender":bpy.app.version_string,"lane":"dispersion",
-      "samples":samples,"rgb_contrast":contrast,
-      "nonzero_dispersion_rgb_effect_observed":contrast>1e-4,
+      "samples":samples,"center_rgb_contrast":contrast,
+      "full_frame_rgb_rms":rms,
+      "full_frame_channels_changed_gt_0_01":changed,
+      "full_frame_max_channel_delta":max(diffs),
+      "solid_refractive_source":True,
+      "optical_dispersion_effect_observed":rms>.002 and changed>50,
       "source_original":True,"admission":"forward_feature_challenger_not_default"},
       sort_keys=True,allow_nan=False))
     print("R9_FORWARD_RECEIPT_END")
