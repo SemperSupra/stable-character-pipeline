@@ -1,0 +1,11 @@
+# Native R6 — continuous opacity and original costume/armor/space assembly smoke
+
+Subordinate to R6 [draft PR #944](https://github.com/SemperSupra/stable-character-pipeline/pull/944), exact parent source head `b75a0a5321695ca5eaa36791951f391c4628d25e`, under private wardrobe #113 / public numerical #650. This is native *Blender source-original proof* only, not a competing garment manager, physical measured smart fabric, real-suit pressure, body rig, or owner-accepted release.
+
+Two isolated free-tier public Ubuntu Blender 4.0.2 CPU workcells:
+1. `opacity`: fixed original red panel over green plane, 64x64 Cycles render at baseline plus authored alpha 0, .25, .5, .75, 1. Capture exact PNG SHA and 5×5 central RGB averages; verify endpoints/monotonic midrange within sample noise and live 4-vertex mesh, physical mass metadata and COLLISION modifier for every display state. Alpha coverage compositing is **not** glTF KHR_materials_transmission, refraction or a photometric optical property.
+2. `assembly`: save and reopen original scene with 10 original region objects and independent material instances across basic costume, soft-rigid armor and five-component layered spacesuit reference, including invisible restraint/shaping guide. Verify all IDs, roles, material opacity, physical mass tags and COLLISION modifiers survive the actual Blender .blend roundtrip. These are isolated cubes, not manufactured or person-fitted gear.
+
+Native workcell reads the exact GHA PR head. Blender 4.0.2 is pinned by version and binary SHA; on this distro OIDN must be disabled explicitly (historical #943 first-RED). All PNG and native scene files are ephemeral; no protected identities/weights/media, private Actions minutes, secrets, material admission, merge or release. Logs contain bounded JSON receipts and SHA256; failures remain first-RED.
+
+Next boundary: independent GLB/USD region-material export; moving rig, contact and multi-material physics on a real fitted original asset; armor hinges/pressure bladder seal and visual QA, with source and rights custody. The producer's `alphaMode=BLEND` is a coverage operation, while PBR transmission is a separate surface property. Never equate invisible design preview with physical inexistence.
