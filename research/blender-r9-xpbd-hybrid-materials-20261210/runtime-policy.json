@@ -1,0 +1,28 @@
+{
+  "schema": "scp.blender-native-runtime.v1",
+  "scope": "new-source-safe-blender-workcells",
+  "default_candidate": {
+    "version": "5.2.5",
+    "series": "5.2",
+    "archive": "blender-5.2.5-linux-x64.tar.xz",
+    "archive_sha256": "6a93f1316ea794dec3027129fbc05f48b368184be25a8f993dd0301a6020a204",
+    "official_url_prefix": "https://download.blender.org/release/Blender5.2",
+    "lts_support_end": "2028-07",
+    "admission": "original-linux-cpu-narrow"
+  },
+  "frozen_regression": {
+    "legacy_cloth": "4.0.2+dfsg-1ubuntu8",
+    "official_glb_usd": "5.2.4",
+    "original_mvp_rig": "4.5.16"
+  },
+  "experimental_challenger": {
+    "version": "5.3.1",
+    "admission": "hold-pending-binary-sha-and-feature-qualification"
+  },
+  "safeguards": [
+    "no-protected-assets-on-public-ci",
+    "no-unqualified-xpbd-promotion",
+    "no-automatic-source-scene-migration",
+    "no-production-merge-or-release"
+  ]
+}
