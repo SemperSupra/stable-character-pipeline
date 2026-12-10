@@ -84,3 +84,20 @@ python3 -B summarize_render.py "$PWD" > summary.json
 ```
 
 The comparison measures per-render wall time including PNG write, with separate warm-ups and actual backend readback from Cycles. Its parity screen is normalized RGB RMSE ≤0.02 across matching images. The 128² and 512² profiles use 8 and 32 samples respectively. The observed performance is scoped to the tested scene, devices, software and settings.
+
+## Metal comparison on an admitted native macOS host
+
+Stage the same pinned fixture. Substitute `METAL` for `CUDA` and set `runtime` from installed Blender readback. The BigMac canary uses `5.3.0@02f0899d78e3`. CPU and Metal must use the same host and pinned runtime.
+
+```bash
+runtime=5.3.0@02f0899d78e3
+for tag in CPU-1 METAL-1 METAL-2 CPU-2; do
+    backend=${tag%-*}
+    "$BLENDER" --factory-startup --background --disable-autoexec --debug-cycles \
+        --threads 4 --python-exit-code 12 --python render_benchmark.py \
+        -- "$backend" "$PWD/$tag" paired "$runtime" > "$tag.log" 2>&1
+done
+python3 -B summarize_render.py "$PWD" METAL "$runtime" > summary.json
+```
+
+This compares backends on the same build. The benchmark build does not change the pinned R009 runtime.

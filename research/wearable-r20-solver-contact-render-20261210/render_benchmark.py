@@ -1,4 +1,4 @@
-"""Same-build Cycles CPU/CUDA comparison using the pinned R095 scene."""
+"""Same-build Cycles CPU/GPU comparison using the pinned R095 scene."""
 import hashlib
 import json
 import os
@@ -17,6 +17,7 @@ BLOBS = {
 }
 PROFILES = {"preview": (128, 8), "review": (512, 32)}
 FRAMES = (1, 12)
+DEFAULT_RUNTIME = "5.2.5@5f2fd03c4701"
 
 
 def require(condition, reason):
@@ -24,7 +25,7 @@ def require(condition, reason):
         raise RuntimeError(reason)
 
 
-def pinned_scene(output):
+def pinned_scene(output, version):
     for name, expected in BLOBS.items():
         raw = (ROOT / name).read_bytes()
         blob = hashlib.sha1(f"blob {len(raw)}".encode() + bytes([0]) + raw).hexdigest()
@@ -34,7 +35,7 @@ def pinned_scene(output):
     separator = chr(10) + "for frame in (1,12,24):"
     require(source.count(separator) == 1, "unexpected fixture/render boundary")
     os.environ["R095_OUT"] = str(output / "fixture")
-    os.environ["R095_VERSION"] = "5.2.5"
+    os.environ["R095_VERSION"] = version
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
     exec(compile(source.split(separator, 1)[0], str(template), "exec"), {"__file__": str(template)})
     return bpy.context.scene
@@ -45,17 +46,17 @@ def configure(scene, backend):
         scene.cycles.device = "CPU"
         return []
     prefs = bpy.context.preferences.addons["cycles"].preferences
-    prefs.compute_device_type = "CUDA"
+    prefs.compute_device_type = backend
     prefs.refresh_devices()
-    cuda = [device for device in prefs.devices if device.type == "CUDA"]
-    require(len(cuda) == 1, "expected exactly one CUDA device")
+    selected = [device for device in prefs.devices if device.type == backend]
+    require(len(selected) == 1, f"expected exactly one {backend} device")
     for device in prefs.devices:
-        device.use = device.type == "CUDA"
+        device.use = device.type == backend
     scene.cycles.device = "GPU"
-    require(prefs.compute_device_type == "CUDA" and scene.cycles.device == "GPU"
-            and all(device.use == (device.type == "CUDA") for device in prefs.devices),
-            "CUDA-only settings failed readback")
-    return [dict(name=device.name, type=device.type) for device in cuda]
+    require(prefs.compute_device_type == backend and scene.cycles.device == "GPU"
+            and all(device.use == (device.type == backend) for device in prefs.devices),
+            f"{backend}-only settings failed readback")
+    return [dict(name=device.name, type=device.type) for device in selected]
 
 
 def render(scene, output, frame, profile):
@@ -73,11 +74,13 @@ def render(scene, output, frame, profile):
                 profile=profile, frame=frame, dimensions=[width, width], samples=samples, wall_s=wall_s)
 
 
-def main(backend, output, mode):
-    require(backend in {"CPU", "CUDA"} and mode in {"smoke", "paired"}, "unsupported run")
-    require(bpy.app.build_hash.decode() == "5f2fd03c4701", "unexpected Blender build")
+def main(backend, output, mode, expected_runtime=DEFAULT_RUNTIME):
+    require(backend in {"CPU", "CUDA", "METAL"} and mode in {"smoke", "paired"}, "unsupported run")
+    version = ".".join(map(str, bpy.app.version))
+    build = bpy.app.build_hash.decode()
+    require(f"{version}@{build}" == expected_runtime, "unexpected Blender runtime")
     output.mkdir(parents=True, exist_ok=True)
-    scene = pinned_scene(output)
+    scene = pinned_scene(output, version)
     devices = configure(scene, backend)
     scene.render.threads_mode = "FIXED"
     scene.render.threads = 4
@@ -104,5 +107,5 @@ def main(backend, output, mode):
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    require(len(args) == 3, "usage: -- CPU_OR_CUDA OUTPUT_DIR smoke_OR_paired")
-    main(args[0], Path(args[1]).resolve(), args[2])
+    require(len(args) in {3, 4}, "usage: -- CPU_OR_CUDA_OR_METAL OUTPUT_DIR smoke_OR_paired [VERSION@BUILD]")
+    main(args[0], Path(args[1]).resolve(), *args[2:])
