@@ -22,7 +22,7 @@ def read_run(root, tag, expected_runtime):
     folder = root / tag
     backend = tag.split("-")[0]
     receipt = json.loads((folder / "receipt.json").read_text(encoding="utf-8"))
-    require(receipt["backend"] == backend and receipt["scene_device"] == ("GPU" if backend == "CUDA" else "CPU"),
+    require(receipt["backend"] == backend and receipt["scene_device"] == ("CPU" if backend == "CPU" else "GPU"),
             f"device mismatch in {tag}")
     version = receipt["blender"].split()[0]
     require(f"{version}@{receipt['build_hash']}" == expected_runtime and receipt["cpu_threads"] == 4
