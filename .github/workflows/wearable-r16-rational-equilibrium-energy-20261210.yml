@@ -1,0 +1,31 @@
+name: Wearable R16 independent rational contact equilibrium and energy witnesses
+on:
+  pull_request:
+    paths:
+      - 'research/wearable-r16-rational-equilibrium-energy-20261210/**'
+      - '.github/workflows/wearable-r16-rational-equilibrium-energy-20261210.yml'
+permissions:
+  contents: read
+jobs:
+  witness:
+    name: R16 ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [contact, equilibrium, thermal]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Run exact independent witness
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 --version
+          test "$(git hash-object research/wearable-r15-nonlinear-witnesses-20261210/fastener.py)" = 9071b1aea1a4807ba4b254c48afddc9988486cea
+          python3 "research/wearable-r16-rational-equilibrium-energy-20261210/$LANE.py"
