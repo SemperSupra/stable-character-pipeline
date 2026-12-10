@@ -1,0 +1,70 @@
+name: Garment R10 framewise XPBD legacy pinning and bundle-driven mechanical contact
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/blender-r10-72f-xpbd-strain-bundle-contact-20261210.yml'
+      - 'research/blender-r10-72f-xpbd-strain-bundle-contact-20261210/**'
+permissions:
+  contents: read
+jobs:
+  native:
+    name: 5.2.5 LTS original ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [xpbd-n12-pin1, legacy-n12-pin1, xpbd-n16-pin1, xpbd-n12-pin05, bundle-contact]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Acquire official source-pin 5.2.5 LTS
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          root=research/blender-r10-72f-xpbd-strain-bundle-contact-20261210
+          python3 -m py_compile "$root/framewise_challenger.py" "$root/bundle_contact.py"
+          test "$(git hash-object research/blender-r9-xpbd-hybrid-materials-20261210/native_cloth.py)" = "509eec7dea1f9d51f7de213e24915a9cf9e54acb"
+          test "$(git hash-object research/blender-r9-xpbd-hybrid-materials-20261210/geometry_bundles.py)" = "3062f1d6c644420742f6a6b377ad350143514189"
+          v="$(python3 -c 'import json;print(json.load(open("research/blender-r9-xpbd-hybrid-materials-20261210/runtime-policy.json"))["default_candidate"]["version"])')"
+          expected="$(python3 -c 'import json;print(json.load(open("research/blender-r9-xpbd-hybrid-materials-20261210/runtime-policy.json"))["default_candidate"]["archive_sha256"])')"
+          test "$v" = "5.2.5"
+          test "$expected" = "6a93f1316ea794dec3027129fbc05f48b368184be25a8f993dd0301a6020a204"
+          dir="$RUNNER_TEMP/r10-blender"
+          mkdir -p "$dir"
+          cd "$dir"
+          url="https://download.blender.org/release/Blender5.2"
+          curl --retry 3 --retry-all-errors --connect-timeout 20 --max-time 150 -fLsS "$url/blender-$v.sha256" -o official.sha256
+          tarball="blender-$v-linux-x64.tar.xz"
+          curl --retry 3 --retry-all-errors --connect-timeout 20 --max-time 300 -fLsS "$url/$tarball" -o "$tarball"
+          manifest="$(grep -F "$tarball" official.sha256 | awk '{print $1}')"
+          test "$manifest" = "$expected"
+          printf '%s  %s\n' "$manifest" "$tarball" | sha256sum -c -
+          echo "BLENDER_OFFICIAL_SHA256=$manifest"
+          tar -xJf "$tarball"
+          bin="$(find "$dir" -maxdepth 2 -type f -name blender | head -1)"
+          test -x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+      - name: Actual native original first-RED qualification
+        shell: bash
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          root=research/blender-r10-72f-xpbd-strain-bundle-contact-20261210
+          case "$LANE" in
+            xpbd-n12-pin1)
+              blender -b -t 2 --python-exit-code 12 --python "$root/framewise_challenger.py" -- --solver xpbd --density 12 --pin-weight 1.0 ;;
+            legacy-n12-pin1)
+              blender -b -t 2 --python-exit-code 12 --python "$root/framewise_challenger.py" -- --solver legacy --density 12 --pin-weight 1.0 ;;
+            xpbd-n16-pin1)
+              blender -b -t 2 --python-exit-code 12 --python "$root/framewise_challenger.py" -- --solver xpbd --density 16 --pin-weight 1.0 ;;
+            xpbd-n12-pin05)
+              blender -b -t 2 --python-exit-code 12 --python "$root/framewise_challenger.py" -- --solver xpbd --density 12 --pin-weight 0.5 ;;
+            bundle-contact)
+              blender -b -t 2 --python-exit-code 12 --python "$root/bundle_contact.py" ;;
+            *) echo "Invalid lane"; exit 2 ;;
+          esac
