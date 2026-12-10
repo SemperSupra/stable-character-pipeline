@@ -1,0 +1,103 @@
+name: Vocal R13-A actual Go scene_audio event bridge and exact source proof
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/sourceadapter/sceneeventbridge/**'
+      - 'experiments/vocal-multiview/sourceadapter/cmd/sceneeventbridge/**'
+      - '.github/workflows/vocal-r13-scene-event-bridge.yml'
+permissions:
+  contents: read
+jobs:
+  original-native-go-scene:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Pinned read-only actual test-merge source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Independent immutable original Audio Foundry Go scene donor
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: 4196d34573dcfc29b9c8a8f027f775d7239951e5
+          path: donor-scene
+          persist-credentials: false
+      - name: Original source-neutral Go race and native CLI build
+        working-directory: experiments/vocal-multiview/sourceadapter
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+        run: |
+          set -euo pipefail
+          go test -race -count=1 ./...
+          go vet ./...
+          go build -o "$RUNNER_TEMP/ensemble-demo" ./cmd/ensemble-demo
+          go build -o "$RUNNER_TEMP/scene-event-bridge" ./cmd/sceneeventbridge
+      - name: Native Go donor race, vet, real FFmpeg prerequisite
+        working-directory: donor-scene/audio-foundry
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+        run: |
+          set -euo pipefail
+          go test -race -count=1 ./scene
+          go vet ./scene ./cmd/scene
+          go build -o "$RUNNER_TEMP/native-go-scene" ./cmd/scene
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get -qq update
+            sudo DEBIAN_FRONTEND=noninteractive apt-get -y -q install --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
+      - name: Real frozen 3-WAV mock source, exact v1/v2 scenes, cross-language digest and adversarial controls
+        shell: bash
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+        run: |
+          set -euo pipefail
+          SD='experiments/vocal-multiview/sourceadapter'
+          "$RUNNER_TEMP/ensemble-demo" -out "$RUNNER_TEMP/mock-wavs" > "$RUNNER_TEMP/ensemble.json"
+          cp "$SD/sceneeventbridge/testdata/frozen-original-sources.json" "$RUNNER_TEMP/frozen-original-sources.json"
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import hashlib,json,pathlib,sys
+          root=pathlib.Path(sys.argv[1]);proof=json.loads((root/'frozen-original-sources.json').read_text())
+          for p in proof:
+              actual=hashlib.sha256((root/'mock-wavs'/(p['actor_id']+'.wav')).read_bytes()).hexdigest()
+              assert actual==p['wav_sha256'],p['actor_id']
+          print('PASS 3 original independent pre-frozen source SHA values and source IDs')
+          PY
+          "$RUNNER_TEMP/scene-event-bridge" -ensemble "$RUNNER_TEMP/ensemble.json" \
+            -wavs "$RUNNER_TEMP/mock-wavs" -proof "$RUNNER_TEMP/frozen-original-sources.json" \
+            -schema scene_audio.v1 -out "$RUNNER_TEMP/v1-scene" > "$RUNNER_TEMP/v1-bridge.json"
+          "$RUNNER_TEMP/scene-event-bridge" -ensemble "$RUNNER_TEMP/ensemble.json" \
+            -wavs "$RUNNER_TEMP/mock-wavs" -proof "$RUNNER_TEMP/frozen-original-sources.json" \
+            -schema scene_audio.v2 -cues "$SD/sceneeventbridge/testdata/exact-cues-v2.json" \
+            -out "$RUNNER_TEMP/v2-scene" > "$RUNNER_TEMP/v2-bridge.json"
+          for kind in v1 v2; do
+            "$RUNNER_TEMP/native-go-scene" plan -assets "$RUNNER_TEMP/mock-wavs" \
+              -manifest "$RUNNER_TEMP/$kind-scene/manifest.json" > "$RUNNER_TEMP/$kind.plan.json"
+            "$RUNNER_TEMP/native-go-scene" render -assets "$RUNNER_TEMP/mock-wavs" \
+              -manifest "$RUNNER_TEMP/$kind-scene/manifest.json" -out "$RUNNER_TEMP/$kind.mixed.wav" \
+              > "$RUNNER_TEMP/$kind.render.json"
+            ffprobe -v error -show_entries stream=codec_name,sample_rate,channels -of json "$RUNNER_TEMP/$kind.mixed.wav"
+          done
+          python3 "$SD/sceneeventbridge/oracle.py" "$RUNNER_TEMP"
+          if "$RUNNER_TEMP/scene-event-bridge" -ensemble "$RUNNER_TEMP/ensemble.json" \
+            -wavs "$RUNNER_TEMP/mock-wavs" -proof "$RUNNER_TEMP/frozen-original-sources.json" \
+            -schema scene_audio.v1 -cues "$SD/sceneeventbridge/testdata/exact-cues-v2.json" \
+            -out "$RUNNER_TEMP/invalid-v1-fractional" > "$RUNNER_TEMP/invalid-v1-out" 2>&1; then
+            echo 'ERROR: lossy fractional-ms event admitted in v1'; exit 1
+          fi
+          if "$RUNNER_TEMP/scene-event-bridge" -ensemble "$RUNNER_TEMP/ensemble.json" \
+            -wavs "$RUNNER_TEMP/mock-wavs" -proof "$RUNNER_TEMP/frozen-original-sources.json" \
+            -schema scene_audio.v1 -out "$RUNNER_TEMP/v1-scene" > "$RUNNER_TEMP/overwrite-out" 2>&1; then
+            echo 'ERROR: existing destination overwritten'; exit 1
+          fi
+          grep -q SCENE_BRIDGE_REJECTED "$RUNNER_TEMP/invalid-v1-out"
+          sha256sum "$RUNNER_TEMP/v1.mixed.wav" "$RUNNER_TEMP/v2.mixed.wav" "$RUNNER_TEMP/v1-bridge.json" "$RUNNER_TEMP/v2-bridge.json"
+          echo 'PASS native existing Go Load/Plan/Render v1/v2, source frozen SHA, exact sample cues, independent scene/hash/audio witness; NOT real vocal anatomy'
