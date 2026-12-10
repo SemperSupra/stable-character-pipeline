@@ -1,0 +1,12 @@
+--- clock.py
++++ clock_cadence.py
+@@ -106 +106 @@
+-def clock_run(r3, factor, speed, reverse_observation=False):
++def clock_run(r3, factor, speed, reverse_observation=False, *, quality=None):
+@@ -116,0 +117,2 @@
++    if quality is not None:
++        modifier.settings.quality = quality
+@@ -135 +137,2 @@
+-    r18.need(modeling_clock["quality"] == 7 and modeling_clock["time_scale"] == speed, "solver settings readback")
++    r18.need(modeling_clock["quality"] == (7 if quality is None else quality)
++             and modeling_clock["time_scale"] == speed, "solver settings readback")
