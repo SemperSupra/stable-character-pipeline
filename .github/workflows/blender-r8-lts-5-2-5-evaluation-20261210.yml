@@ -35,6 +35,9 @@ jobs:
           curl --retry 3 --retry-all-errors --connect-timeout 20 --max-time 300 -fLsS "$base/$tarball" -o "$tarball"
           hash="$(grep -F "$tarball" source.sha256 | awk '{print $1}')"
           [[ "$hash" =~ ^[0-9a-f]{64}$ ]]
+          # First hosted run #48497289964 verified this exact value against
+          # Blender's published 5.2.5 sha256 manifest. Pin fail-closed.
+          test "$hash" = "6a93f1316ea794dec3027129fbc05f48b368184be25a8f993dd0301a6020a204"
           printf '%s  %s\n' "$hash" "$tarball" | sha256sum -c -
           echo "BLENDER_5_2_5_OFFICIAL_SOURCE_ARCHIVE_SHA256=$hash"
           tar -xJf "$tarball"
