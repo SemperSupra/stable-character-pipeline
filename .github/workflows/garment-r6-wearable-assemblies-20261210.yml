@@ -1,0 +1,31 @@
+name: Garment R6 continuous opacity and wearable assembly source-original qualification
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/garment-r6-wearable-assemblies-20261210.yml'
+      - 'research/garment-r6-wearable-assemblies-20261210/**'
+permissions:
+  contents: read
+jobs:
+  source-original:
+    name: R6 original ${{ matrix.lane }} DOE
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [opacity, assembly, hybrid, pressure]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Exact source and negative controls
+        working-directory: research/garment-r6-wearable-assemblies-20261210
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          go version
+          go test -count=1 -v ./${{ matrix.lane }}
+          go vet ./${{ matrix.lane }}
+          echo "PASS_NARROW original mathematical/assembly reference only: NO native garment, measured armor or flight suit qualification"
