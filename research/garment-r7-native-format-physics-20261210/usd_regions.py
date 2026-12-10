@@ -48,9 +48,13 @@ def main():
         bpy.ops.wm.read_factory_settings(use_empty=True)
         imported=bpy.ops.wm.usd_import(filepath=str(path),import_materials=True,import_meshes=True)
         need("FINISHED" in imported,"native USD reimport failed")
-        objects=[o for o in bpy.data.objects if o.type=="MESH" and
-                 o.name.startswith("OriginalFourRegionUSD")]
-        need(len(objects)==1,"USD original mesh missing")
+        allmesh=[o for o in bpy.data.objects if o.type=="MESH"]
+        print("R7_USD_REIMPORT_MESH_NAMES",json.dumps([{"name":o.name,"faces":len(o.data.polygons),"material_slots":len(o.data.materials)} for o in allmesh],sort_keys=True))
+        # USD Xform/Mesh naming is importer-specific; accept only the unique
+        # exact topology/material source fixture after the independently
+        # attested ASCII GeomSubset/binding receipt, never name-only evidence.
+        objects=[o for o in allmesh if len(o.data.polygons)==4 and len(o.data.materials)>=4]
+        need(len(objects)==1,"USD original four-face/four-material source missing")
         o=objects[0]
         need(len(o.data.polygons)==4,"USD polygon topology changed")
         bound=sorted(set(p.material_index for p in o.data.polygons))

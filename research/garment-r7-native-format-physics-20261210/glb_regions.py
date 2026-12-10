@@ -14,6 +14,8 @@ def mat(i,alpha):
     shader.inputs["Alpha"].default_value=alpha
     m.diffuse_color=(.35,.45,.60,alpha)
     m.blend_method="BLEND" if alpha<1 else "OPAQUE"
+    if hasattr(m,"surface_render_method"):
+        m.surface_render_method="BLENDED" if alpha<1 else "DITHERED"
     return m
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -72,6 +74,7 @@ def main():
             alpha=m.get("pbrMetallicRoughness",{}).get("baseColorFactor",[1,1,1,1])[3]
             mode=m.get("alphaMode","OPAQUE")
             need(math.isclose(alpha,ALPHAS[i],abs_tol=1e-5),"GLB region alpha changed")
+            print("R7_GLB_MATERIAL_SOURCE",json.dumps({"region":i,"alpha":alpha,"alphaMode":mode,"material":m.get("name")},sort_keys=True))
             need(mode==("BLEND" if ALPHAS[i]<1 else "OPAQUE"),"glTF alpha mode mismatch")
             observed.append({"face":i,"alpha":alpha,"alpha_mode":mode,"material":m.get("name")})
         digest=hashlib.sha256(raw).hexdigest()
