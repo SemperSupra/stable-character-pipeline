@@ -37,6 +37,16 @@ def base_scene():
     s=bpy.context.scene
     s.render.engine="CYCLES"
     s.cycles.samples=8
+    # Debian/Ubuntu Blender 4.0.2 is compiled without OpenImageDenoiser.
+    # This fixture uses low-cost original emission/transparent shaders and
+    # must not require optional denoising hardware or runtime libraries.
+    if hasattr(s.cycles,"use_denoising"):
+        s.cycles.use_denoising=False
+    if hasattr(s.cycles,"use_preview_denoising"):
+        s.cycles.use_preview_denoising=False
+    for layer in s.view_layers:
+        if hasattr(layer,"cycles") and hasattr(layer.cycles,"use_denoising"):
+            layer.cycles.use_denoising=False
     s.render.resolution_x=64
     s.render.resolution_y=64
     s.render.resolution_percentage=100
