@@ -1,0 +1,92 @@
+name: R014 rights-pinned anatomy donor, morphology contracts and Blender import
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/scp-r014-ecorche-donor-20261210.yml'
+      - 'research/r014-ecorche-anatomy-donor-20261210/**'
+permissions:
+  contents: read
+
+jobs:
+  source:
+    name: R014 original ${{ matrix.lane }} donor audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [provenance, glb, morph]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Acquire source metadata with exact original Git blob pins
+        shell: bash
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 -m py_compile research/r014-ecorche-anatomy-donor-20261210/auditor.py
+          ref=320805e06aee51e2e6f6b22533eb2a59d43f2d4d
+          root="https://raw.githubusercontent.com/Charleeh/ecorche/$ref"
+          d="$RUNNER_TEMP/r014-donor"
+          mkdir -p "$d"
+          curl --retry 4 --retry-all-errors --connect-timeout 20 --max-time 120 -fLsS "$root/model/ecorche.structures.json" -o "$d/ecorche.structures.json"
+          curl --retry 4 --retry-all-errors --connect-timeout 20 --max-time 120 -fLsS "$root/LICENSE.md" -o "$d/LICENSE.md"
+          curl --retry 4 --retry-all-errors --connect-timeout 20 --max-time 120 -fLsS "$root/ATTRIBUTION.md" -o "$d/ATTRIBUTION.md"
+          test "$(git hash-object "$d/ecorche.structures.json")" = "4c44735860291cf97f02bef1ec3c55773d0e6f6a"
+          test "$(git hash-object "$d/LICENSE.md")" = "02114795b1721d902bfb02906a44a3247f5162c1"
+          test "$(git hash-object "$d/ATTRIBUTION.md")" = "7458631b9f44b175cd94ee0372e6d3880b523a6c"
+          if [[ "$LANE" == "glb" ]]; then
+            curl --retry 4 --retry-all-errors --connect-timeout 20 --max-time 180 -fLsS "$root/model/ecorche.glb" -o "$d/ecorche.glb"
+            test "$(git hash-object "$d/ecorche.glb")" = "4360e0abeed7892e2585f257857b6d2d040af85d"
+          fi
+          echo "DONOR_BYTES_VERIFIED=original_CC_BY_SA_4_0_metadata_no_binary_publication"
+      - name: Independent source-only readback, provenance and adverse controls
+        shell: bash
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          python3 research/r014-ecorche-anatomy-donor-20261210/auditor.py --lane "$LANE" --input "$RUNNER_TEMP/r014-donor"
+
+  native:
+    name: R014 actual Blender 5.2.5 donor import and save/readback
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Acquire exact donor GLB and SHA verified official Blender 5.2.5
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 -m py_compile research/r014-ecorche-anatomy-donor-20261210/native_blender.py
+          d="$RUNNER_TEMP/r014-donor"
+          mkdir -p "$d" "$RUNNER_TEMP/r014-blender"
+          curl --retry 4 --retry-all-errors --connect-timeout 20 --max-time 180 -fLsS "https://raw.githubusercontent.com/Charleeh/ecorche/320805e06aee51e2e6f6b22533eb2a59d43f2d4d/model/ecorche.glb" -o "$d/ecorche.glb"
+          test "$(git hash-object "$d/ecorche.glb")" = "4360e0abeed7892e2585f257857b6d2d040af85d"
+          cd "$RUNNER_TEMP/r014-blender"
+          v=5.2.5
+          root=https://download.blender.org/release/Blender5.2
+          curl --retry 4 --retry-all-errors --connect-timeout 20 --max-time 120 -fLsS "$root/blender-$v.sha256" -o manifest.sha256
+          name="blender-$v-linux-x64.tar.xz"
+          curl --retry 4 --retry-all-errors --connect-timeout 20 --max-time 300 -fLsS "$root/$name" -o "$name"
+          sha="$(grep -F "$name" manifest.sha256 | awk '{print $1}')"
+          test "$sha" = "6a93f1316ea794dec3027129fbc05f48b368184be25a8f993dd0301a6020a204"
+          echo "$sha  $name" | sha256sum -c -
+          echo "BLENDER_OFFICIAL_SHA256=$sha"
+          tar -xJf "$name"
+          bin="$(find "$RUNNER_TEMP/r014-blender" -maxdepth 2 -type f -name blender | head -1)"
+          test -x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+      - name: Native external donor readback without publishing source assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender -b -t 2 --python-exit-code 12 --python research/r014-ecorche-anatomy-donor-20261210/native_blender.py -- --source "$RUNNER_TEMP/r014-donor/ecorche.glb"
