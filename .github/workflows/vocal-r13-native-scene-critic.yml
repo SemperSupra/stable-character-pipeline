@@ -44,14 +44,14 @@ jobs:
           GOTOOLCHAIN: 'local'
         run: |
           set -euo pipefail
-          go test -race -count=1 ./scene
-          go vet ./scene ./cmd/scene
-          go build -o "$RUNNER_TEMP/native-go-scene" ./cmd/scene
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
             sudo apt-get -qq update
             sudo DEBIAN_FRONTEND=noninteractive apt-get -y -q install --no-install-recommends ffmpeg
           fi
           ffmpeg -version | head -n 1
+          go test -race -count=1 ./scene
+          go vet ./scene ./cmd/scene
+          go build -o "$RUNNER_TEMP/native-go-scene" ./cmd/scene
       - name: Real native Go mix and independent actor-coded PCM oracle/mutations
         shell: bash
         run: |
