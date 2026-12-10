@@ -196,8 +196,15 @@ def audit(results, raw):
         for case, row in zip(all_cases(raw), csv.reader(stream, delimiter=chr(9)), strict=True):
             ident, kind, candidate, padded, result, toi, achieved, error = row
             require(ident == case.label and kind == case.kind, f"result pairing {ident} {case.label}")
+            require(all(value in ("0", "1") for value in (candidate, padded, result)),
+                    f"invalid result flag {ident}")
             candidate, padded, result = [value == "1" for value in (candidate, padded, result)]
+            require(result or toi == "inf", f"invalid clear TOI sentinel {ident}")
             toi, achieved, error = map(float, (toi, achieved, error))
+            require(not result or 0 <= toi <= 1, f"invalid possible result time {ident}")
+            require(math.isfinite(achieved) and achieved > 0, f"invalid achieved tolerance {ident}")
+            require(math.isfinite(error) and error >= 0, f"invalid numerical error {ident}")
+            require(candidate <= padded, f"numerical padding must only expand candidates {ident}")
             pieces = ident.split(":")
             if pieces[0] == "native":
                 group_keys = ("native_all", ":".join(pieces[:3]), ":".join(pieces[:4]))
@@ -221,9 +228,6 @@ def audit(results, raw):
                 if case.rational_aabb is not None:
                     stats["inexact_rational_input"] += case.inexact_rational_input
                     stats["exact_rational_positive_label_pruned"] += case.truth and not case.rational_aabb
-            require(not result or 0 <= toi <= 1, f"invalid possible result time {ident}")
-            require(result or math.isinf(toi), f"clear result with finite time {ident}")
-            require(candidate <= padded, f"numerical padding must only expand candidates {ident}")
             event = dict(id=ident, truth=case.truth, possible=result, aabb=candidate, aabb_padded=padded,
                          toi=toi if math.isfinite(toi) else None, input_toi=case.time,
                          achieved=achieved, numerical_error_max=error)
