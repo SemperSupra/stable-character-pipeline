@@ -9,7 +9,6 @@ on:
 permissions:
   contents: read
 env:
-  ARCHIVE: ${{ runner.temp }}/blender-archive/blender-5.2.5-linux-x64.tar.xz
   CACHE_KEY: blender-linux-x64-sha256-6a93f1316ea794dec3027129fbc05f48b368184be25a8f993dd0301a6020a204
 jobs:
   source:
@@ -52,16 +51,16 @@ jobs:
       - name: Restore only the public pinned archive
         uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb
         with:
-          path: ${{ env.ARCHIVE }}
+          path: ${{ runner.temp }}/blender-archive/blender-5.2.5-linux-x64.tar.xz
           key: ${{ env.CACHE_KEY }}
       - name: Verify cache or acquire from documented mirrors
         run: |
           set -euo pipefail
-          python3 research/wearable-r23-runtime-spacing-20261210/acquire.py acquire "$ARCHIVE"
-          python3 research/wearable-r23-runtime-spacing-20261210/acquire.py verify "$ARCHIVE"
+          python3 research/wearable-r23-runtime-spacing-20261210/acquire.py acquire "$RUNNER_TEMP/blender-archive/blender-5.2.5-linux-x64.tar.xz"
+          python3 research/wearable-r23-runtime-spacing-20261210/acquire.py verify "$RUNNER_TEMP/blender-archive/blender-5.2.5-linux-x64.tar.xz"
           dir="$RUNNER_TEMP/r23-extract"
           mkdir -p "$dir"
-          tar -xJf "$ARCHIVE" -C "$dir"
+          tar -xJf "$RUNNER_TEMP/blender-archive/blender-5.2.5-linux-x64.tar.xz" -C "$dir"
           bin="$(find "$dir" -maxdepth 2 -type f -name blender | head -1)"
           test -x "$bin"
           echo "$(dirname "$bin")" >> "$GITHUB_PATH"
@@ -81,7 +80,7 @@ jobs:
       - name: Restore exact verified archive with no Blender download fallback
         uses: actions/cache/restore@9255dc7a253b0ccc959486e2bca901246202afeb
         with:
-          path: ${{ env.ARCHIVE }}
+          path: ${{ runner.temp }}/blender-archive/blender-5.2.5-linux-x64.tar.xz
           key: ${{ env.CACHE_KEY }}
           fail-on-cache-miss: true
       - name: Independently verify restored bytes
@@ -89,4 +88,4 @@ jobs:
           set -euo pipefail
           git rev-parse HEAD
           test "$(git hash-object research/wearable-r23-runtime-spacing-20261210/acquire.py)" = 3f608ec3c1db3d16ee4765734549dfeb8bfcfeeb
-          python3 research/wearable-r23-runtime-spacing-20261210/acquire.py verify "$ARCHIVE"
+          python3 research/wearable-r23-runtime-spacing-20261210/acquire.py verify "$RUNNER_TEMP/blender-archive/blender-5.2.5-linux-x64.tar.xz"
