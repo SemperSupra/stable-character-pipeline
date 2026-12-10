@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import statistics
+import sys
 from pathlib import Path
 
 R9_REL = "research/blender-r9-xpbd-hybrid-materials-20261210/native_cloth.py"
@@ -99,7 +100,8 @@ def main():
     parser.add_argument("--solver",choices=["xpbd","legacy"],required=True)
     parser.add_argument("--density",type=int,choices=[12,16],required=True)
     parser.add_argument("--pin-weight",type=float,choices=[.5,1.0],required=True)
-    args=parser.parse_args()
+    need("--" in sys.argv,"Blender script argument boundary missing")
+    args=parser.parse_args(sys.argv[sys.argv.index("--")+1:])
     root=Path(__file__).resolve().parents[2]
     ns,source_sha,changes=derived_r9(root,args.density,args.pin_weight)
     on=observed_case(ns,args.solver,True,args.density)
