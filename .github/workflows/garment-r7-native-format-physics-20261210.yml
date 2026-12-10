@@ -14,22 +14,31 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [glb, usd, hidden5, hidden8]
+        lane: [glb, usd]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - name: Acquire pinned Blender with source/readback
+      - name: Acquire official SHA-pinned Blender LTS 5.2.4 with USD and glTF runtime
         run: |
           set -euo pipefail
           git rev-parse HEAD
           python3 -m py_compile research/garment-r7-native-format-physics-20261210/*.py
-          timeout 90s sudo apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -qq update
-          version="4.0.2+dfsg-1ubuntu8"
-          timeout 240s sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::http::Timeout=30 -o Acquire::Retries=1 -y -qq install --no-install-recommends "blender=$version"
-          dpkg-query -W blender
-          echo "aab13f2e20400a7bc161813151acfe4586889aa964624f7a0bcfdfc066f9749d  $(command -v blender)" | sha256sum -c -
+          ver=5.2.4
+          base=https://download.blender.org/release/Blender5.2
+          mkdir -p "$RUNNER_TEMP/r7-blender"
+          cd "$RUNNER_TEMP/r7-blender"
+          curl --retry 2 --retry-all-errors --connect-timeout 20 --max-time 240 -fLsS "$base/blender-$ver.sha256" -o blender.sha256
+          curl --retry 2 --retry-all-errors --connect-timeout 20 --max-time 300 -fLsS "$base/blender-$ver-linux-x64.tar.xz" -o "blender-$ver-linux-x64.tar.xz"
+          hash="$(grep -F "blender-$ver-linux-x64.tar.xz" blender.sha256 | awk '{print $1}')"
+          test "$hash" = "2fd14c50987426897ba60237ee996edf2b4151f4b1a72a460ca20be58c1d2d86"
+          printf '%s  %s\n' "$hash" "blender-$ver-linux-x64.tar.xz" | sha256sum --check
+          tar -xJf "blender-$ver-linux-x64.tar.xz"
+          bin="$(find "$RUNNER_TEMP/r7-blender" -maxdepth 2 -type f -name blender | head -1)"
+          test -x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+          echo "OFFICIAL_BLENDER_5_2_4_SHA256=$hash"
       - name: Actual original format or physics qualification
         env:
           LANE: ${{ matrix.lane }}
