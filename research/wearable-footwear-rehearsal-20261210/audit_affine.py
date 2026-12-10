@@ -16,6 +16,13 @@ PROBE_SHA = "470a46f5bb72d3e13286f704b16fa17ff8f6640e011b85763e62f15984635781"
 TOLERANCE = 1e-6
 ITERATIONS = 2000
 SIDES = ("l", "r")
+# Source IDs authored by the frozen original footwear.py fixture at 589f218.
+SOURCE_IDS = {
+    "skin_l": list(range(1000, 1042)),
+    "shoe_l": list(range(2000, 2037)),
+    "skin_r": list(range(3000, 3042)),
+    "shoe_r": list(range(4000, 4037)),
+}
 GROUPS = (
     ("skin_v-shoe_f", "vf", "skin", "vertices", "shoe", "faces"),
     ("shoe_v-skin_f", "vf", "shoe", "vertices", "skin", "faces"),
@@ -108,6 +115,31 @@ def check_component_receipts(args):
                 broadphase_queries=filter_receipt["counts_total"]["queries"])
 
 
+def check_custody(args, component_digests):
+    """Recheck independent capture bytes and the original source cohort before CCD."""
+    from audit_footwear import audit, json_bytes, load
+
+    need(args.before.is_file(), "independently retained before-save file is missing")
+    need(not args.before.samefile(args.poses), "before-save input aliases the reopened capture")
+    before_sha = digest(args.before)
+    checkpoint, poses_sha = load(args.poses)
+    need(before_sha == poses_sha == component_digests["poses_sha256"],
+         "independently retained before-save bytes differ from the reopened capture")
+    need({name: obj["ids"] for name, obj in checkpoint["objects"].items()} == SOURCE_IDS,
+         "declared source IDs differ from the frozen original fixture")
+    need(all(sample.get("source_ids") == SOURCE_IDS for sample in checkpoint["samples"]),
+         "evaluated source IDs differ from the frozen original fixture")
+
+    receipt, audit_sha = load(args.geometry_receipt)
+    need(audit_sha == component_digests["geometry_audit_sha256"], "geometry receipt changed during review")
+    checked = audit(checkpoint)
+    need(all(receipt.get(key) == value for key, value in checked.items()),
+         "geometry receipt differs from the recomputed sampled audit")
+    return dict(before_poses_sha256=before_sha,
+                source_ids_sha256=hashlib.sha256(json_bytes(SOURCE_IDS)).hexdigest(),
+                independently_recomputed_witnesses=checked["witness_count"])
+
+
 def read_row(query, line):
     fields = line.rstrip("\n").split("\t")
     need(len(fields) == 8, f"invalid result field count for {query.key}")
@@ -179,6 +211,7 @@ def compare(checkpoint, broad_ids, results, margins):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--poses", type=Path, required=True)
+    parser.add_argument("--before", type=Path, help="independently retained before-save capture")
     parser.add_argument("--candidate-ids", type=Path, required=True)
     parser.add_argument("--geometry-receipt", type=Path, required=True)
     parser.add_argument("--broadphase-receipt", type=Path, required=True)
@@ -189,9 +222,14 @@ def main():
     args = parser.parse_args()
     need(args.margins[0] == 0.0 and all(math.isfinite(m) and m >= 0 for m in args.margins),
          "invalid margins")
-    checkpoint = json.loads(args.poses.read_bytes())
+    pose_bytes = args.poses.read_bytes()
+    checkpoint = json.loads(pose_bytes)
     check_positions(checkpoint)
     component_digests = check_component_receipts(args)
+    if args.before is not None:
+        need(hashlib.sha256(pose_bytes).hexdigest() == component_digests["poses_sha256"],
+             "reopened capture changed during review")
+        component_digests.update(check_custody(args, component_digests))
     with args.candidate_ids.open(encoding="ascii") as stream:
         lines = [line.strip() for line in stream]
     broad_ids = set(lines)

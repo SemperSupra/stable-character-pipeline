@@ -33,10 +33,11 @@ Choose an available logical CPU. The Linux runner uses Bash, Git, Python 3, a C+
 
 ## Audit the complete affine comparator census
 
-Set `PROBE` to the [pinned R20 comparator](../wearable-r20-solver-contact-render-20261210/README.md#conservative-3d-contact-comparison). The driver verifies its SHA-256, binds the component receipts to the exact pose and candidate bytes, and queries every Cartesian pair on the eight sampled intervals. It checks row IDs, tolerances, sampled touch retention, and possible flags outside nominal and numerically padded bounds. Add `--qualify-nominal-pruning` to qualify nominal-pruning parity for this fixture.
+Set `PROBE` to the [pinned R20 comparator](../wearable-r20-solver-contact-render-20261210/README.md#conservative-3d-contact-comparison). The driver verifies its SHA-256, binds the component receipts to the exact pose and candidate bytes, and queries every Cartesian pair on the eight sampled intervals. Pass the independently retained before-save file with `--before` to verify separate retained bytes, the original source-ID order and a regenerated geometry audit. Existing invocations without that option use digest-only receipt binding. It checks row IDs, tolerances, sampled touch retention, and possible flags outside nominal and numerically padded bounds. Add `--qualify-nominal-pruning` to qualify nominal-pruning parity for this fixture.
 
 ```bash
 python3 -B audit_affine.py --poses "$scratch/reopened.json" \
+  --before "$scratch/before.json" \
   --candidate-ids "$scratch/broadphase/capture-candidate-ids.tsv" \
   --geometry-receipt "$scratch/geometry-audit.json" \
   --broadphase-receipt "$scratch/broadphase/capture-summary.json" \
