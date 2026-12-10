@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [provenance, glb, morph]
+        lane: [provenance, glb, morph, topology]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD
-          python3 -m py_compile research/r014-ecorche-anatomy-donor-20261210/auditor.py
+          python3 -m py_compile research/r014-ecorche-anatomy-donor-20261210/auditor.py research/r014-ecorche-anatomy-donor-20261210/topology_diagnostic.py
           ref=320805e06aee51e2e6f6b22533eb2a59d43f2d4d
           root="https://raw.githubusercontent.com/Charleeh/ecorche/$ref"
           d="$RUNNER_TEMP/r014-donor"
@@ -39,7 +39,7 @@ jobs:
           test "$(git hash-object "$d/ecorche.structures.json")" = "4c44735860291cf97f02bef1ec3c55773d0e6f6a"
           test "$(git hash-object "$d/LICENSE.md")" = "02114795b1721d902bfb02906a44a3247f5162c1"
           test "$(git hash-object "$d/ATTRIBUTION.md")" = "7458631b9f44b175cd94ee0372e6d3880b523a6c"
-          if [[ "$LANE" == "glb" ]]; then
+          if [[ "$LANE" == "glb" || "$LANE" == "topology" ]]; then
             curl --retry 4 --retry-all-errors --connect-timeout 20 --max-time 180 -fLsS "$root/model/ecorche.glb" -o "$d/ecorche.glb"
             test "$(git hash-object "$d/ecorche.glb")" = "4360e0abeed7892e2585f257857b6d2d040af85d"
           fi
@@ -50,7 +50,11 @@ jobs:
           LANE: ${{ matrix.lane }}
         run: |
           set -euo pipefail
-          python3 research/r014-ecorche-anatomy-donor-20261210/auditor.py --lane "$LANE" --input "$RUNNER_TEMP/r014-donor"
+          if [[ "$LANE" == "topology" ]]; then
+            python3 research/r014-ecorche-anatomy-donor-20261210/topology_diagnostic.py --source "$RUNNER_TEMP/r014-donor/ecorche.glb"
+          else
+            python3 research/r014-ecorche-anatomy-donor-20261210/auditor.py --lane "$LANE" --input "$RUNNER_TEMP/r014-donor"
+          fi
 
   native:
     name: R014 actual Blender 5.2.5 donor import and save/readback
