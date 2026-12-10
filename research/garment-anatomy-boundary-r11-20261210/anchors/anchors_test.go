@@ -8,7 +8,7 @@ import (
  "scp.local/garment-anatomy-boundary-r11/boundary"
 )
 func skin(frame int,scale float64)boundary.Surface{
- s:=boundary.Source{CanonicalID:"original-fictional-adult-A",TopologySHA256:strings.Repeat("a",64),
+ s:=boundary.Source{CanonicalID:"original-fictional-adult-A",TopologySHA256:expectedTopology,
   RigSHA256:strings.Repeat("b",64),Coordinate:boundary.CoordinateFrame,Units:boundary.Unit,
   Coverage:"external_skin",Rights:"original_synthetic",Frame:frame}
  z:=.005*math.Sin(float64(frame)*math.Pi/36)
@@ -17,7 +17,7 @@ func skin(frame int,scale float64)boundary.Surface{
   Triangles:[]boundary.Triangle{{0,1,2},{1,3,2}},TriangleRegions:[]string{"torso","torso"}}
 }
 func anchor()boundary.Anchor{return boundary.Anchor{ID:"original-sternum-region-proxy",Region:"torso",
- CanonicalID:"original-fictional-adult-A",TopologySHA256:strings.Repeat("a",64),
+ CanonicalID:"original-fictional-adult-A",TopologySHA256:expectedTopology,
  Triangle:0,Barycentric:[3]float64{.2,.3,.5}}}
 func Test72FrameMorphologyAndBarycentricAnchor(t *testing.T){
  a:=anchor();count:=0
