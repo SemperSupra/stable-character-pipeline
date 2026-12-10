@@ -7,7 +7,7 @@ import ("math";"testing")
 // physiology, body pressure or material fatigue qualification.
 const gasR=8.31446261815324
 type Suit struct{VolumeM3,TemperatureK,AmbientPa,InitialAbsolutePa,RadiusM,RestraintCapacityNPerM,LeakRatePerSecond float64;HasBladder,HasRestraint,HasThermal,HasShell bool}
-type Sample struct{TimeS,AbsolutePa,GaugePa,HoopLoadNPerM,Moles,ReserveRatio float64}
+type Sample struct{TimeS,AbsolutePa,GaugePa,HoopLoadNPerM,Moles,ReserveMarginNPerM float64}
 func finite(x float64)bool{return !math.IsNaN(x)&&!math.IsInf(x,0)}
 func (s Suit) valid()bool{
  for _,v:=range []float64{s.VolumeM3,s.TemperatureK,s.AmbientPa,s.InitialAbsolutePa,s.RadiusM,s.RestraintCapacityNPerM,s.LeakRatePerSecond}{if !finite(v){return false}}
@@ -47,14 +47,14 @@ func TestMultipleLeakRatesAndRestraint(t *testing.T){
    for _,time:=range []float64{0,.5,2,5}{
     s:=original();s.LeakRatePerSecond=rate;s.RestraintCapacityNPerM=capacity
     r,ok:=s.At(time);if !ok{t.Fatal(s,time)}
-    if r.ReserveRatio<0{exceeds++}
+    if r.ReserveMarginNPerM<0{exceeds++}
     if rate==0&&math.Abs(r.AbsolutePa-30000)>1e-7{t.Fatal("sealed gas lost mass")}
     total++
    }
   }
  }
  if total!=48||exceeds==0{t.Fatal("DOE census",total,exceeds)}
- t.Logf("PASS_NARROW 48 pressure leak/capacity/time cells, %d over-constrained restraint examples",total,exceeds)
+ t.Logf("PASS_NARROW %d pressure leak/capacity/time cells, %d over-constrained restraint examples",total,exceeds)
 }
 func TestAVisuallyTransparentBladderIsStillPressureActive(t *testing.T){
  s:=original()
