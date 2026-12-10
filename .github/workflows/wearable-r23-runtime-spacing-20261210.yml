@@ -1,0 +1,92 @@
+name: Wearable R23 verified runtime and remaining spacing
+on:
+  push:
+    branches:
+      - research/wearable-r23-runtime-spacing-20261210
+    paths:
+      - 'research/wearable-r23-runtime-spacing-20261210/**'
+      - '.github/workflows/wearable-r23-runtime-spacing-20261210.yml'
+permissions:
+  contents: read
+env:
+  ARCHIVE: ${{ runner.temp }}/blender-archive/blender-5.2.5-linux-x64.tar.xz
+  CACHE_KEY: blender-linux-x64-sha256-6a93f1316ea794dec3027129fbc05f48b368184be25a8f993dd0301a6020a204
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Independent analytical and integrity controls
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          root=research/wearable-r23-runtime-spacing-20261210
+          test "$(git hash-object "$root/acquire.py")" = 3f608ec3c1db3d16ee4765734549dfeb8bfcfeeb
+          test "$(git hash-object "$root/orientation.py")" = 8ee0bbe8f505e9cc2a9e615c3a3ae16129137238
+          python3 "$root/acquire.py" test
+          python3 "$root/orientation.py" | tee "$RUNNER_TEMP/normal.json"
+          python3 -O "$root/orientation.py" > "$RUNNER_TEMP/optimized.json"
+          cmp "$RUNNER_TEMP/normal.json" "$RUNNER_TEMP/optimized.json"
+  spacing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify unchanged R21 native source
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          root=research/native-blender-sew-plane-20261209
+          test "$(git hash-object "$root/screen.py")" = 7ce72b04fa1088b698ed7bcbc81fbbe8815486b9
+          test "$(git hash-object "$root/coupon.py")" = 81b891ae25d61068afca8ad6f563786e24a615e0
+          test "$(git hash-object research/wearable-r21-matched-mass-20261210/matched.py)" = d5398a097dd03d9e47e957dbd23c6f43ae5b5acb
+          test "$(git hash-object research/wearable-r23-runtime-spacing-20261210/acquire.py)" = 3f608ec3c1db3d16ee4765734549dfeb8bfcfeeb
+          python3 research/wearable-r21-matched-mass-20261210/matched.py preflight
+      - name: Restore only the public pinned archive
+        uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb
+        with:
+          path: ${{ env.ARCHIVE }}
+          key: ${{ env.CACHE_KEY }}
+      - name: Verify cache or acquire from documented mirrors
+        run: |
+          set -euo pipefail
+          python3 research/wearable-r23-runtime-spacing-20261210/acquire.py acquire "$ARCHIVE"
+          python3 research/wearable-r23-runtime-spacing-20261210/acquire.py verify "$ARCHIVE"
+          dir="$RUNNER_TEMP/r23-extract"
+          mkdir -p "$dir"
+          tar -xJf "$ARCHIVE" -C "$dir"
+          bin="$(find "$dir" -maxdepth 2 -type f -name blender | head -1)"
+          test -x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+      - name: Exact outstanding native spacing cohort
+        run: |
+          set -euo pipefail
+          blender -b -t 2 --python-exit-code 12 --python research/wearable-r21-matched-mass-20261210/matched.py -- spacing
+  cache-replay:
+    needs: spacing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Restore exact verified archive with no Blender download fallback
+        uses: actions/cache/restore@9255dc7a253b0ccc959486e2bca901246202afeb
+        with:
+          path: ${{ env.ARCHIVE }}
+          key: ${{ env.CACHE_KEY }}
+          fail-on-cache-miss: true
+      - name: Independently verify restored bytes
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          test "$(git hash-object research/wearable-r23-runtime-spacing-20261210/acquire.py)" = 3f608ec3c1db3d16ee4765734549dfeb8bfcfeeb
+          python3 research/wearable-r23-runtime-spacing-20261210/acquire.py verify "$ARCHIVE"
