@@ -1,0 +1,4 @@
+[
+  {"actor_id":"gamma","time_sample":52000,"kind":"synthetic_midcall"},
+  {"actor_id":"beta","time_sample":70000,"kind":"synthetic_midcall"}
+]
