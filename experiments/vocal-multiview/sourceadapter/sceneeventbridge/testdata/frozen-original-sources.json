@@ -1,0 +1,5 @@
+[
+  {"actor_id":"alpha","source_id":"alpha","source_version":"mock_v1","wav_sha256":"bff7d88a29916f1a0b2af3ad76ec1def2558fd28fb7cec4d0338a6c0682535be","category":"human_voice"},
+  {"actor_id":"beta","source_id":"beta","source_version":"mock_v1","wav_sha256":"6cac4af7ed9cf6fe8b1720df1107a9211d059ebed3a78b1f690e6c70d4a68308","category":"fauna"},
+  {"actor_id":"gamma","source_id":"gamma","source_version":"mock_v1","wav_sha256":"48585a734dac8fb8351f456d672bf13d138e139a880207935bffb0ddfe1698f3","category":"alien_voice"}
+]

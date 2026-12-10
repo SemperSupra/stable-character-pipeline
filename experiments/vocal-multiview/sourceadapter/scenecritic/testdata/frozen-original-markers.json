@@ -1,0 +1,38 @@
+{
+  "schema": "vocal_rendered_pcm_cue_critic.v0",
+  "classification": "PUBLIC_SYNTHETIC_CANDIDATE_NOT_FINAL",
+  "scene_id": "original_synthetic_overlap",
+  "sample_rate_hz": 48000,
+  "scene_samples": 192000,
+  "max_common_latency_samples": 480,
+  "max_relative_jitter_samples": 12,
+  "markers": [
+    {
+      "actor_id": "alpha",
+      "source_start_sample": 0,
+      "local_marker_sample": 4800,
+      "source_duration_samples": 96000,
+      "amplitude": 5500,
+      "width_samples": 480,
+      "wav_sha256": "e2aad65736830178dedba24478521f3f9634640ab5b9a561451487bb45fb7b5c"
+    },
+    {
+      "actor_id": "beta",
+      "source_start_sample": 4800,
+      "local_marker_sample": 9600,
+      "source_duration_samples": 144000,
+      "amplitude": 7000,
+      "width_samples": 480,
+      "wav_sha256": "b59a9f39cca81cd17d8793e959a5a6984d11b24bdb5824a40a9f46c1f8e2d776"
+    },
+    {
+      "actor_id": "gamma",
+      "source_start_sample": 24000,
+      "local_marker_sample": 14400,
+      "source_duration_samples": 48000,
+      "amplitude": 10000,
+      "width_samples": 480,
+      "wav_sha256": "dd42da03c64e67e07c52f6832e03b43ddff6d772bbf8ac8a19b5d2f36cea4a7b"
+    }
+  ]
+}
