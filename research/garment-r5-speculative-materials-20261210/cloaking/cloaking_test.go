@@ -42,14 +42,19 @@ func Evaluate(m Material,referenceViewX,observerViewX,energyAvailableJ float64)(
   return Result{VisualHidden:true,ShadowHidden:m.AffectShadows,ThermalHidden:m.AffectThermal,
    RadarHidden:m.AffectRadar,GeometrySolid:true,PhysicsException:true,WithinViewEnvelope:true},nil
  }
- if energyAvailableJ<m.EnergyPerFrameJ{
+ // Repeated floating-point metering may leave an ulp-scale difference at
+ // an exact zero-budget boundary. Spend the actual available residual rather
+ // than invent energy or silently denying one last paid simulation frame.
+ if energyAvailableJ<m.EnergyPerFrameJ &&
+    m.EnergyPerFrameJ-energyAvailableJ>1e-12*math.Max(1,m.EnergyPerFrameJ){
   return Result{VisualHidden:false,GeometrySolid:true},errors.New("display unavailable without power")
  }
+ spent:=math.Min(energyAvailableJ,m.EnergyPerFrameJ)
  delta:=math.Abs(observerViewX-referenceViewX)
  errVal:=math.Abs(actual-sampled)
  return Result{AppearanceError:errVal,VisualHidden:errVal<1e-8,ShadowHidden:false,ThermalHidden:false,
   RadarHidden:false,GeometrySolid:true,PhysicsException:false,WithinViewEnvelope:delta<=m.MaxViewDelta,
-  EnergySpentJ:m.EnergyPerFrameJ},nil
+  EnergySpentJ:spent},nil
 }
 func screen()Material{return Material{Mode:"active_screen",Reality:"bounded_proxy",MaxViewDelta:.03,EnergyPerFrameJ:.2}}
 func TestOneCameraCamoFailsMultiCameraParallax(t *testing.T){
