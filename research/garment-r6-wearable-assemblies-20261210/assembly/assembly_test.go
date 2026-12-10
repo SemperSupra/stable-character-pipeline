@@ -1,6 +1,6 @@
 package assembly
 
-import ("crypto/sha256";"encoding/hex";"encoding/json";"errors";"math";"sort";"testing")
+import ("crypto/sha256";"encoding/hex";"encoding/json";"errors";"fmt";"math";"sort";"testing")
 
 // Original typed, multi-material structural assembly reference only.
 // This is neither a fitted mesh nor a new wardrobe manager.
@@ -23,7 +23,7 @@ func (w Wearable) Validate()error{
   if p.ID==""||p.Kind==""||p.Region==""||p.MaterialID==""||p.Role==""||p.Layer<0{return errors.New("invalid part")}
   if _,ok:=ids[p.ID];ok{return errors.New("duplicate part")}
   if _,ok:=mats[p.MaterialID];!ok{return errors.New("unknown material")}
-  key:=p.Region+"/"+string(rune(p.Layer+'0'))
+  key:=p.Region+"/"+fmt.Sprint(p.Layer)
   if layers[key]{return errors.New("duplicate region/layer")}
   layers[key]=true;ids[p.ID]=p;roles[p.Role]=true
  }
@@ -40,7 +40,7 @@ func (w Wearable) Validate()error{
   if p.Kind=="guide"&&!p.Mechanical{return errors.New("inert shaping guide")}
  }
  if w.Class=="spacesuit"{
-  for _,required:=range []string{"pressure_blader","restraint","thermal","outer_cover"}{
+  for _,required:=range []string{"pressure_bladder","restraint","thermal","outer_cover"}{
    if !roles[required]{return errors.New("spacesuit missing critical independent layer: "+required)}
   }
  }
@@ -69,7 +69,7 @@ func space()Wearable{
  return Wearable{ID:"suit-one",Class:"spacesuit",
   Materials:[]Material{originalMaterial("gasbarrier","membrane",1),originalMaterial("restrain","woven",.4),originalMaterial("insulation","layered",.9),originalMaterial("shell","woven",1),originalMaterial("window","rigid",.1)},
   Parts:[]Part{
-   {ID:"bladder",Kind:"soft",Role:"pressure_blader",MaterialID:"gasbarrier",Region:"torso",Layer:0,Mechanical:true},
+   {ID:"bladder",Kind:"soft",Role:"pressure_bladder",MaterialID:"gasbarrier",Region:"torso",Layer:0,Mechanical:true},
    {ID:"restrain",Kind:"soft",Role:"restraint",ParentID:"bladder",MaterialID:"restrain",Region:"torso",Layer:1,Mechanical:true},
    {ID:"thermal",Kind:"soft",Role:"thermal",ParentID:"restrain",MaterialID:"insulation",Region:"torso",Layer:2,Mechanical:true},
    {ID:"shell",Kind:"soft",Role:"outer_cover",ParentID:"thermal",MaterialID:"shell",Region:"torso",Layer:3,Mechanical:true},
