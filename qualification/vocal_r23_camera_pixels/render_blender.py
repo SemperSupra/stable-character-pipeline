@@ -9,6 +9,8 @@ import json
 from pathlib import Path
 import sys
 import bpy
+ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT))
 from qualification.vocal_r21_camera_ood.observe_blender import profiles, PROFILES, need, SOURCE_SHA
 
 FRAMES=(1,18,26,48)
