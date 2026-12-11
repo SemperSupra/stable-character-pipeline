@@ -1,0 +1,123 @@
+name: Wearable R30 direct critical-path qualification
+on:
+  push:
+    branches:
+      - research/wearable-r26-layer-coupling-20261210
+    paths:
+      - 'research/wearable-r30-direct-qualification-20261211/**'
+      - '.github/workflows/wearable-r30-direct-qualification-20261211.yml'
+permissions:
+  contents: read
+env:
+  ROOT: research/wearable-r30-direct-qualification-20261211
+jobs:
+  abi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Pinned existing ABI and independent material integration
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object "$ROOT/contract_test.go")" = 3e7ee0858597845b8fc688e1d7dcf93264141944
+          sha=4d936d9ef2d3741277ff6d106da099046522579a
+          git fetch --depth 1 origin "$sha"
+          path=research/garment-anatomy-boundary-r11-20261210
+          test "$(git rev-parse "$sha:$path/boundary/boundary.go")" = e6b71a3997a3d6027061a28e71033b9f50ecb817
+          test "$(git rev-parse "$sha:$path/go.mod")" = 9f3eae588597ce8167b1a0d7e3ca9c70d2a276a7
+          mkdir -p "$RUNNER_TEMP/r30"
+          git archive "$sha" "$path" | tar -xf - -C "$RUNNER_TEMP/r30"
+          target="$RUNNER_TEMP/r30/$path"
+          mkdir "$target/integration"
+          cp "$ROOT/contract_test.go" "$target/integration/"
+          cd "$target"
+          go version
+          GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go test -count=1 -v ./...
+          GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go vet ./...
+          echo "R30_ABI_PASS_NARROW"
+  numerical:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [temporal, coupled]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Exact source and numerical qualification
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object "$ROOT/controls.py")" = 0976397e4d098b735e5c6a2562483a0617a278a0
+          python3 --version
+          if [ "$LANE" = temporal ]; then
+            r28=research/wearable-r28-damage-thermal-auxetic-20261210/run.py
+            r29=research/wearable-r29-material-response-20261210/run.py
+            test "$(git hash-object "$r28")" = 0c996e614aefe6bb30ab95244786c7bf7a4e21e1
+            test "$(git hash-object "$r29")" = 0dfccdb84cb27da0d81aa85e83404ab024f10830
+            for file in "$r28" "$r29"; do
+              for lane in A B C D; do
+                python3 -B "$file" "$lane"
+              done
+            done
+          fi
+          python3 -B "$ROOT/controls.py" "$LANE" | tee "$RUNNER_TEMP/normal.json"
+          python3 -BO "$ROOT/controls.py" "$LANE" > "$RUNNER_TEMP/optimized.json"
+          cmp "$RUNNER_TEMP/normal.json" "$RUNNER_TEMP/optimized.json"
+          sha256sum "$RUNNER_TEMP/normal.json"
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Reuse previously qualified pinned public Blender acquisition
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object "$ROOT/native.py")" = 3475928d030a6e6255ce4f204ee845a7f6f6e927
+          sha=38ae3ee5b1e3bcf89e3f0c92253d7c10fb0a3075
+          git fetch --depth 1 origin "$sha"
+          git show "$sha:research/wearable-r23-runtime-spacing-20261210/acquire.py" > "$RUNNER_TEMP/acquire.py"
+          test "$(git hash-object "$RUNNER_TEMP/acquire.py")" = 3f608ec3c1db3d16ee4765734549dfeb8bfcfeeb
+          python3 "$RUNNER_TEMP/acquire.py" test
+          archive="$RUNNER_TEMP/blender-archive/blender-5.2.5-linux-x64.tar.xz"
+          python3 "$RUNNER_TEMP/acquire.py" acquire "$archive"
+          python3 "$RUNNER_TEMP/acquire.py" verify "$archive"
+          mkdir "$RUNNER_TEMP/blender"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/blender"
+          bin="$(find "$RUNNER_TEMP/blender" -maxdepth 2 -type f -name blender | head -1)"
+          test -x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+      - name: Native evaluated closed-body assembly and independent reopen
+        run: |
+          set -euo pipefail
+          blender --version
+          out="$RUNNER_TEMP/r30-output"
+          mkdir "$out"
+          blender -b --disable-autoexec -t 2 --python-exit-code 12 --python "$ROOT/native.py" -- capture "$out"
+          blender -b "$out/coupon.blend" --disable-autoexec -t 2 --python-exit-code 12 --python "$ROOT/native.py" -- reopen "$out"
+          cmp "$out/capture.json" "$out/reopen.json"
+          sha256sum "$out/"*
+      - name: Retain original synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r30-original-native-coupon
+          path: |
+            ${{ runner.temp }}/r30-output/coupon.blend
+            ${{ runner.temp }}/r30-output/capture.json
+            ${{ runner.temp }}/r30-output/reopen.json
+          if-no-files-found: warn
+          retention-days: 3
