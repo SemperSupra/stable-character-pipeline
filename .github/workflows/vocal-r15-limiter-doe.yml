@@ -1,0 +1,67 @@
+name: Vocal R15-B controlled Go scene FFmpeg limiter causality DOE
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/latencydoe/**'
+      - '.github/workflows/vocal-r15-limiter-doe.yml'
+permissions:
+  contents: read
+jobs:
+  same-runner-native-limiter-oracle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    env:
+      GOPROXY: 'off'
+      GOSUMDB: 'off'
+      GOTOOLCHAIN: 'local'
+    steps:
+      - name: Pinned read-only actual source/test-merge
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Existing immutable public Go scene owner (do not fork)
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: 4196d34573dcfc29b9c8a8f027f775d7239951e5
+          path: donor-scene
+          persist-credentials: false
+      - name: Free Ubuntu native FFmpeg prerequisite and tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get -qq update
+            sudo DEBIAN_FRONTEND=noninteractive apt-get -q -y install --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
+          cd donor-scene/audio-foundry
+          go test -race -count=1 ./scene
+          go vet ./scene
+          go build -o "$RUNNER_TEMP/native-go-scene" ./cmd/scene
+      - name: One runner / three actual renders / independent PCM oracle
+        shell: bash
+        run: |
+          set -euo pipefail
+          B="$GITHUB_WORKSPACE/experiments/vocal-multiview/latencydoe"
+          python3 "$B/make_fixture.py" "$RUNNER_TEMP/limiter"
+          "$RUNNER_TEMP/native-go-scene" render -assets "$RUNNER_TEMP/limiter" -manifest "$RUNNER_TEMP/limiter/scene.json" -out "$RUNNER_TEMP/limiter/go.wav" > "$RUNNER_TEMP/limiter/go.receipt.json"
+          cd donor-scene/audio-foundry
+          go run "$B/donor_filter.go" -manifest "$RUNNER_TEMP/limiter/scene.json" > "$RUNNER_TEMP/limiter/filter.json"
+          python3 - "$RUNNER_TEMP/limiter" <<'PY'
+          import json,subprocess,sys,pathlib
+          p=pathlib.Path(sys.argv[1]);f=json.loads((p/'filter.json').read_text())
+          assert f['schema']=='vocal_limiter_doe.v0' and f['sample_rate_hz']==48000
+          assert f['corrected'].count('alimiter=limit=0.92:latency=1')==1
+          assert f['uncompensated'].count('alimiter=limit=0.92,')==1
+          for name,graph in [('direct',f['corrected']),('old',f['uncompensated'])]:
+            args=['ffmpeg','-hide_banner','-loglevel','error','-nostdin','-y','-i',str(p/'dry.wav'),'-filter_complex',graph,'-map','[aout]','-ar','48000','-ac','1','-c:a','pcm_s16le','-f','wav',str(p/(name+'.wav'))]
+            subprocess.run(args,check=True,timeout=60)
+          print('PASS original owner filter and one-parameter compensated/uncompensated control executed')
+          PY
+          python3 "$B/oracle.py" "$RUNNER_TEMP/limiter"
+          if python3 -O "$B/oracle.py" "$RUNNER_TEMP/limiter" > "$RUNNER_TEMP/limiter/optimized.log" 2>&1; then echo 'ERROR: optimized oracle falsely passed'; exit 1; fi
+          grep -q 'optimized Python disabled limiter DOE checks' "$RUNNER_TEMP/limiter/optimized.log"
+          sha256sum "$RUNNER_TEMP/limiter/go.wav" "$RUNNER_TEMP/limiter/witness.json"
+          echo 'PASS exact source-to-PCM same-runner controlled limiter causality; neither physiology nor perceptual validation'
