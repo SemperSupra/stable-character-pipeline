@@ -1,0 +1,41 @@
+name: N03D-G R1 original-synthetic clock numeric composition
+on:
+  push:
+    branches:
+      - review/n03d-g-clock-numeric-composition-20261211
+    paths:
+      - 'research/n03d-g-contact-critic/**'
+      - '.github/workflows/n03d-g-clock-numeric-review.yml'
+permissions:
+  contents: read
+concurrency:
+  group: n03d-g-review-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  independent-source-only:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            python: python3
+          - os: windows-2022
+            python: python
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Original 13 plus independent 23 synthetic heldouts, normal mode
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          ${{ matrix.python }} -m unittest discover -s research/n03d-g-contact-critic -p 'test_*.py' -v
+      - name: Independently repeat all tests with assertions optimized away
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          ${{ matrix.python }} -O -m unittest discover -s research/n03d-g-contact-critic -p 'test_*.py' -v
