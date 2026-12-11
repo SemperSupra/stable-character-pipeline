@@ -1,0 +1,86 @@
+name: Vocal R21-A source-native 48-frame dynamic facial proxy intersection diagnostic
+on:
+  pull_request:
+    paths:
+      - 'qualification/vocal_r21_dynamic_contact/**'
+      - '.github/workflows/vocal-r21-dynamic-contact.yml'
+permissions:
+  contents: read
+jobs:
+  native-original-vs-derived-bvh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - name: Read-only actual R21 PR merge source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Exact unmodified R03 fictional face source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: cb2b47afb7be4765b02b9e65c0717b47c6d470d9
+          path: pinned-r03
+          persist-credentials: false
+      - name: Exact original fictional R02 source annotation
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: 97a508959999624367a14162834d3ab8773c701a
+          path: pinned-r02
+          persist-credentials: false
+      - name: Setup supported Python version for SHA-pinned native Blender wheel
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Independent structural preflight and free Ubuntu Blender setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 qualification/vocal_r21_dynamic_contact/selftest.py
+          sudo apt-get -qq update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -y -q install --no-install-recommends xvfb ffmpeg libegl1 libgl1 libopengl0 libglx-mesa0 libosmesa6
+          mkdir -p "$RUNNER_TEMP/r21-wheel" "$RUNNER_TEMP/r21-original"
+          python3 -m pip download --disable-pip-version-check --no-deps --only-binary=:all: --dest "$RUNNER_TEMP/r21-wheel" 'bpy==4.5.0'
+          test "$(find "$RUNNER_TEMP/r21-wheel" -name 'bpy-4.5.0*.whl' | wc -l)" -eq 1
+          printf '%s  %s\n' '666c9355869eb7025a3f771339f7871f55430ce89491a505d48dc96477430a8c' "$(find "$RUNNER_TEMP/r21-wheel" -name 'bpy-4.5.0*.whl' | head -1)" | sha256sum --check
+          python3 -m pip install --disable-pip-version-check --no-cache-dir "$RUNNER_TEMP"/r21-wheel/bpy-4.5.0*.whl
+          xvfb-run -a python3 -c 'import bpy;assert bpy.app.version[:3]==(4,5,0);print("R21_A_SOURCE_BPY",bpy.app.version_string)'
+      - name: Rebuild original R03 source, native video and independent R18 volume witness
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          R="$RUNNER_TEMP/r21-original"
+          xvfb-run -a python3 -u pinned-r03/qualification/facial_performance_r03_native/build_blender.py -- --fixture "$SRC" --out "$R"
+          ffmpeg -nostdin -y -v error -framerate 24 -start_number 1 -i "$R/frames/frame_%03d.png" -frames:v 48 -c:v libx264 -crf 27 -preset veryfast -pix_fmt yuv420p "$R/face_proxy_48f.mp4"
+          xvfb-run -a python3 -u qualification/vocal_r18_mesh_volume/extract_blender.py -- --blend "$R/synthetic_face_r03.blend" --fixture "$SRC" --video "$R/face_proxy_48f.mp4" --out "$R/original-indexed.json"
+          python3 qualification/vocal_r18_mesh_volume/oracle.py "$R/original-indexed.json" "$SRC" "$R/synthetic_face_r03.blend" "$R/face_proxy_48f.mp4"
+      - name: Rebuild isolated original R19-A derived-only volume-aware lip key
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          R="$RUNNER_TEMP/r21-original"
+          D="$RUNNER_TEMP/r21-derived"
+          xvfb-run -a python3 -u qualification/vocal_r19_lip_volume/derive_blender.py -- --blend "$R/synthetic_face_r03.blend" --fixture "$SRC" --original-raw "$R/original-indexed.json" --native-video "$R/face_proxy_48f.mp4" --out "$D"
+          test -s "$D/derived_volume_candidate.blend"
+      - name: Cold native original/derived 48-frame evaluated BVH and independent policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          R="$RUNNER_TEMP/r21-original"
+          D="$RUNNER_TEMP/r21-derived"
+          X=qualification/vocal_r21_dynamic_contact
+          xvfb-run -a python3 -u "$X/observe_blender.py" -- --original "$R/synthetic_face_r03.blend" --derived "$D/derived_volume_candidate.blend" --fixture "$SRC" --out "$R/contact.json"
+          python3 "$X/oracle.py" "$R/contact.json" "$R/synthetic_face_r03.blend" "$D/derived_volume_candidate.blend"
+          if python3 -O "$X/oracle.py" "$R/contact.json" "$R/synthetic_face_r03.blend" "$D/derived_volume_candidate.blend" > "$RUNNER_TEMP/optimized.log" 2>&1;then
+            echo 'ERROR: -O bypassed R21 proxy contact oracle'; exit 1
+          fi
+          grep -q 'optimized Python disables R21-A proxy intersection evidence checks' "$RUNNER_TEMP/optimized.log"
+          sha256sum "$R/contact.json"
+          echo 'PASS public fictional 48-frame upper-lip versus six adjacent structures BVH intersection and proximity diagnostics; contact and physiology HELD'
