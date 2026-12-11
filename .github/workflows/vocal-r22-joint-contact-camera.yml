@@ -1,0 +1,131 @@
+name: Vocal R22 source-identical R21 dynamic contact and camera OOD HOLD convergence
+on:
+  pull_request:
+    paths:
+      - 'qualification/vocal_r22_joint_hold/**'
+      - '.github/workflows/vocal-r22-joint-contact-camera.yml'
+permissions:
+  contents: read
+jobs:
+  exact-source-preservation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Pinned read-only actual R22 PR test merge
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Verify 10 byte-identical frozen R21-A/B donor source files
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import subprocess
+          refs={
+            '.github/workflows/vocal-r21-dynamic-contact.yml':'a262758b680f78a4c765db29e8172eee4dd4e10b',
+            'qualification/vocal_r21_dynamic_contact/README.md':'a08cdfd87700c34fe1012461d9e9fff8fb7dbed0',
+            'qualification/vocal_r21_dynamic_contact/observe_blender.py':'9649a2083d7d4322ac67f7ebf9f0e7b03867c227',
+            'qualification/vocal_r21_dynamic_contact/oracle.py':'816891a9a2e17dba652dd9ab4806a07155c7216c',
+            'qualification/vocal_r21_dynamic_contact/selftest.py':'f1d52c3966fa4d4eef118e1167c5b1097d374388',
+            '.github/workflows/vocal-r21-camera-ood.yml':'089a898eb389148dd4cffeff6ceea00b2cf33873',
+            'qualification/vocal_r21_camera_ood/README.md':'6a7e00a3b5d691412b6225e12df952aa0936af42',
+            'qualification/vocal_r21_camera_ood/observe_blender.py':'9dd881fb713557c4f354fd83e61c47609c0c4fbe',
+            'qualification/vocal_r21_camera_ood/oracle.py':'685f188f2410cb5e89ac7c91652d3e86cef476e6',
+            'qualification/vocal_r21_camera_ood/selftest.py':'c22da59a3afa039558163948aa7cbe808aa72c64'
+          }
+          assert len(refs)==10
+          for path,sha in refs.items():
+            now=subprocess.check_output(['git','hash-object',path],text=True).strip()
+            if now!=sha: raise RuntimeError(f'ORIGINAL_R21_DONOR_BLOB_MISMATCH {path} {now} != {sha}')
+          print('PASS 10 exact unchanged independently qualified R21 A/B donor Git blob source identities')
+          PY
+          python3 qualification/vocal_r21_dynamic_contact/selftest.py
+          python3 qualification/vocal_r21_camera_ood/selftest.py
+          python3 qualification/vocal_r22_joint_hold/selftest.py
+          echo 'PASS public no-source-private contact and camera HOLD first gate'
+  native-single-source-reconciliation:
+    needs: exact-source-preservation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 27
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - name: Pinned read-only actual R22 source/test merge
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Original read-only fictional R03 Blender rig
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: cb2b47afb7be4765b02b9e65c0717b47c6d470d9
+          path: pinned-r03
+          persist-credentials: false
+      - name: Original read-only fictional R02 annotated fixture
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: 97a508959999624367a14162834d3ab8773c701a
+          path: pinned-r02
+          persist-credentials: false
+      - name: Python 3.11 for source-qualified Blender 4.5 only
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Free Ubuntu native Blender prerequisites and verified bpy4.5 SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get -qq update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -y -q install --no-install-recommends xvfb ffmpeg libegl1 libgl1 libopengl0 libglx-mesa0 libosmesa6
+          mkdir -p "$RUNNER_TEMP/r22-wheel" "$RUNNER_TEMP/r22-original"
+          python3 -m pip download --disable-pip-version-check --no-deps --only-binary=:all: --dest "$RUNNER_TEMP/r22-wheel" 'bpy==4.5.0'
+          test "$(find "$RUNNER_TEMP/r22-wheel" -name 'bpy-4.5.0*.whl' | wc -l)" -eq 1
+          printf '%s  %s\n' '666c9355869eb7025a3f771339f7871f55430ce89491a505d48dc96477430a8c' "$(find "$RUNNER_TEMP/r22-wheel" -name 'bpy-4.5.0*.whl' | head -1)" | sha256sum --check
+          python3 -m pip install --disable-pip-version-check --no-cache-dir "$RUNNER_TEMP"/r22-wheel/bpy-4.5.0*.whl
+          xvfb-run -a python3 -c 'import bpy;assert bpy.app.version[:3]==(4,5,0);print("R22_SOURCE_BPY",bpy.app.version_string)'
+      - name: Rebuild ONE unchanged public original R03 source and original R18 metric
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/r22-original"
+          SRC=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          xvfb-run -a python3 -u pinned-r03/qualification/facial_performance_r03_native/build_blender.py -- --fixture "$SRC" --out "$ROOT"
+          ffmpeg -nostdin -y -v error -framerate 24 -start_number 1 -i "$ROOT/frames/frame_%03d.png" -frames:v 48 -c:v libx264 -crf 27 -preset veryfast -pix_fmt yuv420p "$ROOT/face_proxy_48f.mp4"
+          xvfb-run -a python3 -u qualification/vocal_r18_mesh_volume/extract_blender.py -- --blend "$ROOT/synthetic_face_r03.blend" --fixture "$SRC" --video "$ROOT/face_proxy_48f.mp4" --out "$ROOT/source-indexed.json"
+          python3 qualification/vocal_r18_mesh_volume/oracle.py "$ROOT/source-indexed.json" "$SRC" "$ROOT/synthetic_face_r03.blend" "$ROOT/face_proxy_48f.mp4"
+          xvfb-run -a python3 -u qualification/vocal_r19_volume_ood/camera_blender.py -- --blend "$ROOT/synthetic_face_r03.blend" --fixture "$SRC" --video "$ROOT/face_proxy_48f.mp4" --raw "$ROOT/source-indexed.json" --out "$ROOT/cameras.json"
+      - name: Generate original R19-A derived-only proxy from identical source bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/r22-original"
+          D="$RUNNER_TEMP/r22-derived"
+          SRC=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          xvfb-run -a python3 -u qualification/vocal_r19_lip_volume/derive_blender.py -- --blend "$ROOT/synthetic_face_r03.blend" --fixture "$SRC" --original-raw "$ROOT/source-indexed.json" --native-video "$ROOT/face_proxy_48f.mp4" --out "$D"
+          test -s "$D/derived_volume_candidate.blend"
+      - name: Execute both original R21 native source/camera observers on SAME R22 source take
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/r22-original"
+          D="$RUNNER_TEMP/r22-derived"
+          SRC=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          xvfb-run -a python3 -u qualification/vocal_r21_dynamic_contact/observe_blender.py -- --original "$ROOT/synthetic_face_r03.blend" --derived "$D/derived_volume_candidate.blend" --fixture "$SRC" --out "$ROOT/contact.json"
+          python3 qualification/vocal_r21_dynamic_contact/oracle.py "$ROOT/contact.json" "$ROOT/synthetic_face_r03.blend" "$D/derived_volume_candidate.blend"
+          xvfb-run -a python3 -u qualification/vocal_r21_camera_ood/observe_blender.py -- --blend "$ROOT/synthetic_face_r03.blend" --fixture "$SRC" --video "$ROOT/face_proxy_48f.mp4" --source-raw "$ROOT/source-indexed.json" --derived-raw "$D/derived-indexed-poses.json" --baseline-camera "$ROOT/cameras.json" --out "$ROOT/profiles.json"
+          python3 qualification/vocal_r21_camera_ood/oracle.py "$ROOT/profiles.json" "$SRC" "$ROOT/synthetic_face_r03.blend" "$ROOT/face_proxy_48f.mp4"
+      - name: NEW independent same-source SOURCE CONTACT and CAMERA OOD HOLD admission
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/r22-original"
+          SRC=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          python3 qualification/vocal_r22_joint_hold/verify.py "$ROOT/contact.json" "$ROOT/profiles.json" "$SRC" "$ROOT/synthetic_face_r03.blend" "$ROOT/face_proxy_48f.mp4" "$ROOT/source-indexed.json" | tee "$RUNNER_TEMP/r22-joint-receipt.jsonl"
+          if python3 -O qualification/vocal_r22_joint_hold/verify.py "$ROOT/contact.json" "$ROOT/profiles.json" "$SRC" "$ROOT/synthetic_face_r03.blend" "$ROOT/face_proxy_48f.mp4" "$ROOT/source-indexed.json" > "$RUNNER_TEMP/optimized.log" 2>&1;then
+            echo 'ERROR: -O bypassed R22 HOLD';exit 1
+          fi
+          grep -q 'optimized Python disables R22 source/contact/camera gates' "$RUNNER_TEMP/optimized.log"
+          sha256sum "$ROOT/contact.json" "$ROOT/profiles.json" "$RUNNER_TEMP/r22-joint-receipt.jsonl"
+          echo 'PASS original 48-frame same-take Blender volume-aware shape preserves source; increased BVH intersections and OOD camera profile stay HELD; NOT biological physics'
