@@ -1,0 +1,104 @@
+name: Wearable R33 continuous volume FEM and native transfer
+on:
+  push:
+    branches:
+      - research/wearable-r26-layer-coupling-20261210
+    paths:
+      - 'research/wearable-r33-continuous-fem-20261211/**'
+      - '.github/workflows/wearable-r33-continuous-fem-20261211.yml'
+permissions:
+  contents: read
+env:
+  ROOT: research/wearable-r33-continuous-fem-20261211
+jobs:
+  source:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [continuous, fem]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Pinned exact continuous determinant or FEM solve
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object "$ROOT/continuous.py")" = b0794da60495a63f66dddd8e11f325aff7707006
+          test "$(git hash-object "$ROOT/fem.py")" = 98b7bd308717f503549c26fb31943b24622a5e8a
+          test "$(git hash-object research/wearable-r32-spatial-qualification-20261211/spatial.py)" = fa5e368238a8b1f142bf952bfb3bac9e24c73bb8
+          python3 --version
+          python3 -B "$ROOT/$LANE.py" | tee "$RUNNER_TEMP/normal.json"
+          python3 -BO "$ROOT/$LANE.py" > "$RUNNER_TEMP/optimized.json"
+          cmp "$RUNNER_TEMP/normal.json" "$RUNNER_TEMP/optimized.json"
+          sha256sum "$RUNNER_TEMP/normal.json"
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [directional, capture]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Acquire verified Blender 5.2.5 through existing R23 route
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object "$ROOT/directional.py")" = 3e68c4c319c49f46c5926eb9aa9948a6d720cff7
+          test "$(git hash-object "$ROOT/native_receipt.py")" = 67b7ebd6eb971d6bc38deb2d2edc6cb3c45bbb51
+          sha=38ae3ee5b1e3bcf89e3f0c92253d7c10fb0a3075
+          git fetch --depth 1 origin "$sha"
+          git show "$sha:research/wearable-r23-runtime-spacing-20261210/acquire.py" > "$RUNNER_TEMP/acquire.py"
+          test "$(git hash-object "$RUNNER_TEMP/acquire.py")" = 3f608ec3c1db3d16ee4765734549dfeb8bfcfeeb
+          python3 "$RUNNER_TEMP/acquire.py" test
+          archive="$RUNNER_TEMP/blender-archive/blender-5.2.5-linux-x64.tar.xz"
+          python3 "$RUNNER_TEMP/acquire.py" acquire "$archive"
+          python3 "$RUNNER_TEMP/acquire.py" verify "$archive"
+          mkdir "$RUNNER_TEMP/blender"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/blender"
+          bin="$(find "$RUNNER_TEMP/blender" -maxdepth 2 -type f -name blender | head -1)"
+          test -x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+      - name: Native frozen geometry calibration or producer and independent consumer
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          blender --version
+          out="$RUNNER_TEMP/r33-output"
+          mkdir "$out"
+          if [ "$LANE" = capture ]; then
+            blender -b --disable-autoexec -t 2 --python-exit-code 12 --python "$ROOT/native_receipt.py" -- capture "$out" "$GITHUB_SHA"
+            blender -b "$out/capture.blend" --disable-autoexec -t 2 --python-exit-code 12 --python "$ROOT/native_receipt.py" -- reopen "$out" "$GITHUB_SHA"
+            cmp "$out/capture.json" "$out/reopen.json"
+            python3 -B "$ROOT/native_receipt.py" "$out/capture.json" "$GITHUB_SHA" | tee "$out/consumer.log"
+            python3 -BO "$ROOT/native_receipt.py" "$out/capture.json" "$GITHUB_SHA" > "$out/consumer-optimized.log"
+            cmp "$out/consumer.log" "$out/consumer-optimized.log"
+          else
+            sha=6eb56666156038edab80d118b171c75558c76b41
+            git fetch --depth 1 origin "$sha"
+            test "$(git rev-parse "$sha:research/wearable-r21-matched-mass-20261210/matched.py")" = d5398a097dd03d9e47e957dbd23c6f43ae5b5acb
+            test "$(git rev-parse "$sha:research/native-blender-sew-plane-20261209/coupon.py")" = 81b891ae25d61068afca8ad6f563786e24a615e0
+            test "$(git rev-parse "$sha:research/native-blender-sew-plane-20261209/screen.py")" = 7ce72b04fa1088b698ed7bcbc81fbbe8815486b9
+            mkdir "$RUNNER_TEMP/pinned"
+            git archive "$sha" research/wearable-r21-matched-mass-20261210 research/native-blender-sew-plane-20261209 | tar -xf - -C "$RUNNER_TEMP/pinned"
+            blender -b --disable-autoexec -t 2 --python-exit-code 12 --python "$ROOT/directional.py" -- "$RUNNER_TEMP/pinned/research" | tee "$out/directional.log"
+          fi
+          sha256sum "$out/"*
+      - name: Retain original synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r33-original-${{ matrix.lane }}
+          path: ${{ runner.temp }}/r33-output/
+          if-no-files-found: warn
+          retention-days: 3
