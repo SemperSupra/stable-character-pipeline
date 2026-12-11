@@ -1,0 +1,90 @@
+name: Vocal R15-A original Chrome to Go scene mixed AAC and pixel cue PTS
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/avpts/**'
+      - '.github/workflows/vocal-r15-avpts.yml'
+permissions:
+  contents: read
+jobs:
+  actual-native-encoded-avpts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    env:
+      GOPROXY: 'off'
+      GOSUMDB: 'off'
+      GOTOOLCHAIN: 'local'
+    steps:
+      - name: Pinned read-only actual PR test-merge source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Pinned immutable original Go Audio Foundry scene mixer
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: 4196d34573dcfc29b9c8a8f027f775d7239951e5
+          path: donor-scene
+          persist-credentials: false
+      - name: Native Chrome FFmpeg Go prerequisites on free Ubuntu image
+        shell: bash
+        run: |
+          set -euo pipefail
+          chrome_bin="$(command -v google-chrome || command -v chromium || true)"
+          [[ -n "$chrome_bin" ]] || { echo 'NO NATIVE CHROME - HOLD'; exit 1; }
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get -qq update
+            sudo DEBIAN_FRONTEND=noninteractive apt-get -q -y install --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+          cd donor-scene/audio-foundry
+          go test -race -count=1 ./scene
+          go vet ./scene
+          go build -o "$RUNNER_TEMP/native-go-scene" ./cmd/scene
+      - name: Actually generate scene-mixed original cue PCM and 60 original Chrome frames
+        shell: bash
+        run: |
+          set -euo pipefail
+          X='experiments/vocal-multiview/avpts'
+          python3 "$X/make_fixture.py" "$RUNNER_TEMP/r15-avpts"
+          "$RUNNER_TEMP/native-go-scene" plan -assets "$RUNNER_TEMP/r15-avpts" -manifest "$RUNNER_TEMP/r15-avpts/scene.json" > "$RUNNER_TEMP/r15-avpts/scene.plan.json"
+          "$RUNNER_TEMP/native-go-scene" render -assets "$RUNNER_TEMP/r15-avpts" -manifest "$RUNNER_TEMP/r15-avpts/scene.json" -out "$RUNNER_TEMP/r15-avpts/mixed.wav" > "$RUNNER_TEMP/r15-avpts/scene.render.json"
+          chrome_bin="$(command -v google-chrome || command -v chromium || true)"
+          good=0
+          for i in 1 2 3; do
+            if CHROME_BIN="$chrome_bin" VOCAL_CAPTURE_MODES=human VOCAL_CAPTURE_DIR="$RUNNER_TEMP/r15-browser" node experiments/vocal-multiview/browserqa/qualify.mjs > "$RUNNER_TEMP/r15-avpts/capture.json" 2> "$RUNNER_TEMP/r15-avpts/chrome-error.log"; then good=1;break;fi
+            if ! grep -Fq 'Chrome CDP port unavailable:' "$RUNNER_TEMP/r15-avpts/chrome-error.log"; then cat "$RUNNER_TEMP/r15-avpts/chrome-error.log"; exit 1;fi
+            echo "Chrome startup attempt $i/3 failed; source unchanged"; sleep 2
+          done
+          [[ "$good" == 1 ]] || { echo 'Chrome exhausted native startup attempts'; exit 1; }
+          python3 - "$RUNNER_TEMP/r15-avpts/capture.json" "$RUNNER_TEMP/r15-browser/human" <<'PY'
+          import json,sys,glob,hashlib,pathlib
+          q=json.load(open(sys.argv[1]));c=q['synchronized_captures']
+          assert q['source_route']=='HTTP_E2E_ORIGINAL_MODULE' and q['status']=='PASS_ACTUAL_CHROME_RASTER_ONLY' and len(c)==1
+          assert (c[0]['mode'],c[0]['output_frames'],c[0]['source_rate_hz'],c[0]['samples_per_frame'])==('human',60,48000,2400)
+          names=sorted(glob.glob(sys.argv[2]+'/frame-*.png'));assert len(names)==60
+          assert hashlib.sha256(pathlib.Path(names[0]).read_bytes()).hexdigest()==c[0]['first_frame_sha256']
+          assert hashlib.sha256(pathlib.Path(names[-1]).read_bytes()).hexdigest()==c[0]['last_frame_sha256']
+          print('PASS 60 original real Chrome HTTP source screenshots with 2400 actual PCM samples per frame')
+          PY
+      - name: Mux true original Chrome frames + scene Go PCM and independently reject encoded media mutants
+        shell: bash
+        run: |
+          set -euo pipefail
+          P="$RUNNER_TEMP/r15-avpts"
+          F="$RUNNER_TEMP/r15-browser/human"
+          # Explicit synthetic calibration fiducials. All other pixels remain native Chrome.
+          FILTER="drawbox=x=0:y=0:w=24:h=24:color=black:t=fill,drawbox=x=0:y=0:w=24:h=24:color=red:t=fill:enable='eq(n,10)',drawbox=x=0:y=0:w=24:h=24:color=green:t=fill:enable='eq(n,20)',drawbox=x=0:y=0:w=24:h=24:color=blue:t=fill:enable='eq(n,40)'"
+          ffmpeg -hide_banner -loglevel error -nostdin -y -framerate 20 -i "$F/frame-%04d.png" -i "$P/mixed.wav" -filter:v "$FILTER" -map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 128k -t 3 -movflags +faststart -shortest "$P/good.mp4"
+          # Not just a PTS metadata mutant: pad decoded audio by 960 samples (20ms), keep video pixels untouched.
+          ffmpeg -hide_banner -loglevel error -nostdin -y -i "$P/good.mp4" -filter_complex '[0:a]adelay=960S:all=1,atrim=duration=3.0[a]' -map 0:v:0 -map '[a]' -c:v copy -c:a aac -b:a 128k -t 3 -movflags +faststart "$P/shifted_audio.mp4"
+          ffmpeg -hide_banner -loglevel error -nostdin -y -i "$P/good.mp4" -filter:a 'volume=0' -map 0:v:0 -map 0:a:0 -c:v copy -c:a aac -b:a 128k -t 3 "$P/muted.mp4"
+          # An actual one-frame wrong video cue, retaining the original Go audio.
+          BAD="drawbox=x=0:y=0:w=24:h=24:color=black:t=fill,drawbox=x=0:y=0:w=24:h=24:color=red:t=fill:enable='eq(n,11)',drawbox=x=0:y=0:w=24:h=24:color=green:t=fill:enable='eq(n,20)',drawbox=x=0:y=0:w=24:h=24:color=blue:t=fill:enable='eq(n,40)'"
+          ffmpeg -hide_banner -loglevel error -nostdin -y -framerate 20 -i "$F/frame-%04d.png" -i "$P/mixed.wav" -filter:v "$BAD" -map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 128k -t 3 -movflags +faststart -shortest "$P/shifted_frame.mp4"
+          python3 experiments/vocal-multiview/avpts/oracle.py "$P/good.mp4" "$P/fixture.json" "$P/shifted_audio.mp4" "$P/muted.mp4" "$P/shifted_frame.mp4" > "$P/encoded-witness.jsonl"
+          if python3 -O experiments/vocal-multiview/avpts/oracle.py "$P/good.mp4" "$P/fixture.json" "$P/shifted_audio.mp4" "$P/muted.mp4" "$P/shifted_frame.mp4" > "$P/optimized.log" 2>&1; then echo 'ERROR: -O bypass'; exit 1; fi
+          grep -q 'optimized Python disabled encoded AV PTS assertions' "$P/optimized.log"
+          cat "$P/encoded-witness.jsonl"
+          sha256sum "$P/good.mp4" "$P/encoded-witness.jsonl"
+          echo 'PASS actual source Go scene mixed AAC/Chrome visible exact encoded AV timeline, 3 real mutants; NOT PHYSIOLOGY'
