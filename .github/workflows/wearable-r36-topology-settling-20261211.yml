@@ -1,0 +1,95 @@
+name: Wearable R36 native topology and bend settling falsifiers
+on:
+  push:
+    branches:
+      - research/wearable-r36-topology-settling-20261211
+    paths:
+      - 'research/wearable-r36-topology-settling-20261211/**'
+      - '.github/workflows/wearable-r36-topology-settling-20261211.yml'
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Pinned original geometry and source-structure falsifier
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          script=research/wearable-r36-topology-settling-20261211/spring_graph.py
+          test "$(git hash-object "$script")" = 8b84d6cb22d6ebe62b01651a0fbc7ae89d432f51
+          python3 --version
+          python3 -B "$script" > "$RUNNER_TEMP/normal.json"
+          python3 -BO "$script" > "$RUNNER_TEMP/optimized.json"
+          cmp "$RUNNER_TEMP/normal.json" "$RUNNER_TEMP/optimized.json"
+          cat "$RUNNER_TEMP/normal.json"
+          sha256sum "$RUNNER_TEMP/normal.json"
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [tri, quad, bend_240]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Acquire verified Blender 5.2.5 with pinned first-party acquisition
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object research/wearable-r36-topology-settling-20261211/native_topology.py)" = b3b4e91aec16aa874427a2252648335342e19ff7
+          test "$(git hash-object research/wearable-r36-topology-settling-20261211/native_bend_window.py)" = cd14fdb06afce9b87d0678b3d4ba11e53cf0c2c9
+          sha=38ae3ee5b1e3bcf89e3f0c92253d7c10fb0a3075
+          git fetch --depth 1 origin "$sha"
+          git show "$sha:research/wearable-r23-runtime-spacing-20261210/acquire.py" > "$RUNNER_TEMP/acquire.py"
+          test "$(git hash-object "$RUNNER_TEMP/acquire.py")" = 3f608ec3c1db3d16ee4765734549dfeb8bfcfeeb
+          python3 "$RUNNER_TEMP/acquire.py" test
+          archive="$RUNNER_TEMP/blender-archive/blender-5.2.5-linux-x64.tar.xz"
+          python3 "$RUNNER_TEMP/acquire.py" acquire "$archive"
+          python3 "$RUNNER_TEMP/acquire.py" verify "$archive"
+          mkdir "$RUNNER_TEMP/blender"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/blender"
+          bin="$(find "$RUNNER_TEMP/blender" -maxdepth 2 -type f -name blender | head -1)"
+          test -x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+      - name: Matched original triangle-quad shear or frozen long-bend witness
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sha=6eb56666156038edab80d118b171c75558c76b41
+          git fetch --depth 1 origin "$sha"
+          test "$(git rev-parse "$sha:research/wearable-r21-matched-mass-20261210/matched.py")" = d5398a097dd03d9e47e957dbd23c6f43ae5b5acb
+          test "$(git rev-parse "$sha:research/native-blender-sew-plane-20261209/coupon.py")" = 81b891ae25d61068afca8ad6f563786e24a615e0
+          test "$(git rev-parse "$sha:research/native-blender-sew-plane-20261209/screen.py")" = 7ce72b04fa1088b698ed7bcbc81fbbe8815486b9
+          mkdir "$RUNNER_TEMP/pinned"
+          git archive "$sha" research/wearable-r21-matched-mass-20261210 research/native-blender-sew-plane-20261209 | tar -xf - -C "$RUNNER_TEMP/pinned"
+          blender --version
+          root=research/wearable-r36-topology-settling-20261211
+          if [ "$LANE" = bend_240 ]; then
+            script="$root/native_bend_window.py"
+            test "$(git hash-object "$script")" = cd14fdb06afce9b87d0678b3d4ba11e53cf0c2c9
+            blender -b --disable-autoexec -t 2 --python-exit-code 12 --python "$script" -- "$RUNNER_TEMP/pinned/research" | tee "$RUNNER_TEMP/r36-$LANE.log"
+          else
+            script="$root/native_topology.py"
+            test "$(git hash-object "$script")" = b3b4e91aec16aa874427a2252648335342e19ff7
+            blender -b --disable-autoexec -t 2 --python-exit-code 12 --python "$script" -- "$RUNNER_TEMP/pinned/research" "$LANE" | tee "$RUNNER_TEMP/r36-$LANE.log"
+          fi
+          sha256sum "$RUNNER_TEMP/r36-$LANE.log"
+      - name: Retain native original source-safe log for three days
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r36-native-${{ matrix.lane }}-log
+          path: ${{ runner.temp }}/r36-${{ matrix.lane }}.log
+          if-no-files-found: warn
+          retention-days: 3
