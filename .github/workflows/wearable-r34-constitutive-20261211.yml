@@ -1,0 +1,96 @@
+name: Wearable R34 independent constitutive and native parameter controls
+on:
+  push:
+    branches:
+      - research/wearable-r34-constitutive-20261211
+    paths:
+      - 'research/wearable-r34-constitutive-20261211/**'
+      - '.github/workflows/wearable-r34-constitutive-20261211.yml'
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [cubic, finite_strain, observe]
+    steps:
+      - if: ${{ !contains(github.event.head_commit.message, '[observe-only]') || matrix.lane == 'observe' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Pinned original source-safe Python replay
+        if: ${{ !contains(github.event.head_commit.message, '[observe-only]') || matrix.lane == 'observe' }}
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          root=research/wearable-r34-constitutive-20261211
+          script="$root/$LANE.py"
+          echo "HEAD=$GITHUB_SHA LANE=$LANE FILE_BLOB=$(git hash-object "$script")"
+          python3 --version
+          if [ "$LANE" = observe ]; then
+            source=research/wearable-r33-observation-correction-20261211/original-capture.json.gz.b64
+            test "$(git hash-object "$source")" = 72152975751d5dabce61704bd351e4c5c4c750b4
+            python3 -B "$script" "$source" > "$RUNNER_TEMP/normal.json"
+            python3 -BO "$script" "$source" > "$RUNNER_TEMP/optimized.json"
+          else
+            python3 -B "$script" > "$RUNNER_TEMP/normal.json"
+            python3 -BO "$script" > "$RUNNER_TEMP/optimized.json"
+          fi
+          cmp "$RUNNER_TEMP/normal.json" "$RUNNER_TEMP/optimized.json"
+          cat "$RUNNER_TEMP/normal.json"
+          sha256sum "$RUNNER_TEMP/normal.json"
+  native:
+    if: ${{ !contains(github.event.head_commit.message, '[observe-only]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Acquire exact verified Blender 5.2.5 (original public fixture only)
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sha=38ae3ee5b1e3bcf89e3f0c92253d7c10fb0a3075
+          git fetch --depth 1 origin "$sha"
+          git show "$sha:research/wearable-r23-runtime-spacing-20261210/acquire.py" > "$RUNNER_TEMP/acquire.py"
+          test "$(git hash-object "$RUNNER_TEMP/acquire.py")" = 3f608ec3c1db3d16ee4765734549dfeb8bfcfeeb
+          python3 "$RUNNER_TEMP/acquire.py" test
+          archive="$RUNNER_TEMP/blender-archive/blender-5.2.5-linux-x64.tar.xz"
+          python3 "$RUNNER_TEMP/acquire.py" acquire "$archive"
+          python3 "$RUNNER_TEMP/acquire.py" verify "$archive"
+          mkdir "$RUNNER_TEMP/blender"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/blender"
+          bin="$(find "$RUNNER_TEMP/blender" -maxdepth 2 -type f -name blender | head -1)"
+          test -x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+      - name: Native separated setting readback and loaded-coupon response
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sha=6eb56666156038edab80d118b171c75558c76b41
+          git fetch --depth 1 origin "$sha"
+          test "$(git rev-parse "$sha:research/wearable-r21-matched-mass-20261210/matched.py")" = d5398a097dd03d9e47e957dbd23c6f43ae5b5acb
+          test "$(git rev-parse "$sha:research/native-blender-sew-plane-20261209/coupon.py")" = 81b891ae25d61068afca8ad6f563786e24a615e0
+          mkdir "$RUNNER_TEMP/pinned"
+          git archive "$sha" research/wearable-r21-matched-mass-20261210 research/native-blender-sew-plane-20261209 | tar -xf - -C "$RUNNER_TEMP/pinned"
+          blender --version
+          script=research/wearable-r34-constitutive-20261211/native_settings.py
+          echo "HEAD=$GITHUB_SHA FILE_BLOB=$(git hash-object "$script")"
+          blender -b --disable-autoexec -t 2 --python-exit-code 12 --python "$script" -- "$RUNNER_TEMP/pinned/research" | tee "$RUNNER_TEMP/r34-native.log"
+          sha256sum "$RUNNER_TEMP/r34-native.log"
+      - name: Keep source-safe original native evidence for three days
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r34-native-original-log
+          path: ${{ runner.temp }}/r34-native.log
+          if-no-files-found: warn
+          retention-days: 3
