@@ -1,0 +1,9 @@
+# Vocal Foundry R15-A — actual H.264/AAC cue PTS and decoded-frame alignment witness
+
+**Purpose.** An independent encoded-media critic, not another vocal source, renderer or scene mixer. Uses the already-qualified R08 native Chrome original HTTP/ESM 2D, 2.5D, 3D research page and its sample-index frame capture; the already-existing pinned Go Audio Foundry scene owner renders an authored public three-pulse PCM16 stem. Adds a **small explicit synthetic video calibration patch** at sample-aligned frame indices 10,20,40, then muxes H.264/AAC. The patch is only a test fiducial, not measured anatomical tissue.
+
+**Actual evidence:** ffprobe checks each of 60 real video frame PTS values; FFmpeg independently decodes RGB pixels of the colored fiducial and PCM samples from the AAC track. The critic aligns video cue at frames 10,20,40 with audio onset samples 24000,48000,96000 within bounded codec tolerance; rejects audio delayed by 20ms, missing/zero audio, and one-frame shifted pixels despite otherwise normal stream start metadata. It tests *both planes*, rather than accepting format/duration alone. Test labels explicitly disclaim phonetic lip sync, biological model validity and perceptual quality.
+
+**Sources:** pinned Go Audio Foundry candidate #811 `4196d34573dcfc29b9c8a8f027f775d7239951e5`; original public R08 Chrome `browserqa/qualify.mjs` on R14 base `1eb85bf03b2637c51693006296754123ae25ddeb`. No source code or selected character voices are published. Free public Ubuntu 24.04 GitHub Actions only. Media, screenshots and WAVs are ephemeral in `$RUNNER_TEMP` and never uploaded. Any missing Chrome, FFmpeg or PTS/PCM event evidence is a fail-closed HOLD.
+
+**Human:** read the final JSON witness in the GHA logs. **Automation:** `make_fixture.py` and `oracle.py`. **Agent:** inspect this README, owning DLE #143 and the scoped CI workflow. Product and private physical source release gates remain held.
