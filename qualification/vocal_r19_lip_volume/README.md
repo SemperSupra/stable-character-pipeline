@@ -1,0 +1,13 @@
+# Vocal Foundry R19-A — derived fictional upper-lip volume compensation DOE
+
+**No anatomy, voice, lip contact, constitutive law, calibrated geometry or final character.** This is a bounded *source-preserving* derivative of the original public fictional R02 annotated source and R03 skinned-jaw/lip Blender mechanical proxy. The original source SHA and R18-B signed-volume witness are independently rechecked. The source rig, source WAV, original GLB/MP4, protected characters and engine are not edited.
+
+## Experiment
+
+The original upper-lip `Purse` shape key scales local mesh X by 0.76, Y by 1.08 and Z by 1.00 at full activation, so its geometric determinant is 0.8208, i.e. 17.92% volume loss. The new **derived-only** `VolumeComp_R19` shape key changes local Z proportionally to a controlled dose `d ∈ {0, 0.5, 1, 1.25}` for every one of the source's 48 keyed frames. With original Purse weight `w`, the X/Y determinant is `(1−0.24w)(1+0.08w)`, and the tested Z compensation is `1+d·(1/XY−1)`. This is just an affine volume-metric experiment, **not** an assumption that real lips are incompressible or that increasing thickness is visually/biologically acceptable.
+
+The native candidate d=1 is saved in its own transient derived `.blend` and rendered as a real 48-frame H264 MP4. A separate stdlib mathematical critic independently rebuilds signed triangle volumes, manifoldness, all 192 dose×frame mesh observations, the exact 24fps/48k clock, source/donor hashes, original d=0 identity, X/Y preservation, and front/oblique projection envelopes. It decodes the original and derived actual MP4 frames to ensure changed visible lip pixels occur only as an observed source-derived consequence; it does not deem that appearance aesthetically or anatomically correct. Ten hostile clock/source/physical-claim/topology/volume/camera mutants and Python optimized-mode bypass are fail-closed.
+
+**Expected (not baked as a success result):** original 17.92% volume variation, dose 0.5 ≈8.96%, dose 1 ≈0%, dose 1.25 ≈4.48% inverse overcompensation, all in uncalibrated Blender world units³. These are geometry algebra targets and must be measured on *actual evaluated* Blender meshes before any claim. A physics engine with measured material, muscle activation, airway pressure/flow, self-contact and anatomical registration would be a different workcell.
+
+Three audiences: human reviews actual geometry/video and the explanatory HOLD; automation runs the path-scoped public CPU Actions workflow; agents consume the same typed SHA/metric receipts. No private GHA, Agent Dispatch requirement, model weights, user identity media, release, merging, or production source writes.
