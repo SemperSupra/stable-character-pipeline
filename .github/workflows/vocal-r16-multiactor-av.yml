@@ -1,0 +1,102 @@
+name: Vocal R16-B three independent synthetic actors through native Chrome Go scene AAC
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/multiactorav/**'
+      - '.github/workflows/vocal-r16-multiactor-av.yml'
+permissions:
+  contents: read
+jobs:
+  three-source-coded-actual-av:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GOPROXY: 'off'
+      GOSUMDB: 'off'
+      GOTOOLCHAIN: 'local'
+    steps:
+      - name: Pinned read-only actual PR test-merge
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Immutable original Go Audio Foundry scene owner
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: 4196d34573dcfc29b9c8a8f027f775d7239951e5
+          path: donor-scene
+          persist-credentials: false
+      - name: Native Chrome FFmpeg Go prerequisites and donor regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          chrome_bin="$(command -v google-chrome || command -v chromium || true)"
+          [[ -n "$chrome_bin" ]] || { echo 'NO NATIVE CHROME - HOLD'; exit 1; }
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get -qq update
+            sudo DEBIAN_FRONTEND=noninteractive apt-get -q -y install --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+          (cd donor-scene/audio-foundry && go test -race -count=1 ./scene && go vet ./scene && go build -o "$RUNNER_TEMP/native-go-scene" ./cmd/scene)
+      - name: Generate three independently frozen original synthetic WAVs and native Go mix
+        shell: bash
+        run: |
+          set -euo pipefail
+          M='experiments/vocal-multiview/multiactorav'
+          P="$RUNNER_TEMP/r16-multi"
+          python3 "$M/make.py" "$P" "$M/frozen_sources.json"
+          cp "$M/frozen_sources.json" "$P/frozen_sources.json"
+          "$RUNNER_TEMP/native-go-scene" plan -assets "$P" -manifest "$P/scene.json" > "$P/scene.plan.json"
+          "$RUNNER_TEMP/native-go-scene" render -assets "$P" -manifest "$P/scene.json" -out "$P/mixed.wav" > "$P/scene.render.json"
+          python3 - "$P" <<'PY'
+          import json,sys,hashlib,wave
+          from pathlib import Path
+          p=Path(sys.argv[1]); f=json.loads((p/'frozen_sources.json').read_text());q=json.loads((p/'scene.render.json').read_text())
+          assert len(f['sources'])==len(q['assets'])==3
+          with wave.open(str(p/'mixed.wav')) as w:assert (w.getframerate(),w.getnchannels(),w.getsampwidth(),w.getnframes())==(48000,1,2,144000)
+          assert hashlib.sha256((p/'mixed.wav').read_bytes()).hexdigest()==q['output_sha256']
+          print('PASS_THREE_REAL_GO_SCENE_SOURCES',q['output_sha256'])
+          PY
+      - name: Native real Chrome original 2D 2.5D 3D surfaces at exact source sample clock
+        shell: bash
+        run: |
+          set -euo pipefail
+          P="$RUNNER_TEMP/r16-multi"
+          chrome_bin="$(command -v google-chrome || command -v chromium || true)"
+          ready=0
+          for i in 1 2 3; do
+            if CHROME_BIN="$chrome_bin" VOCAL_CAPTURE_MODES=human VOCAL_CAPTURE_DIR="$RUNNER_TEMP/r16-chrome" node experiments/vocal-multiview/browserqa/qualify.mjs > "$P/chrome.json" 2> "$P/chrome-stderr.log"; then ready=1;break;fi
+            if ! grep -Fq 'Chrome CDP port unavailable:' "$P/chrome-stderr.log"; then cat "$P/chrome-stderr.log" >&2;exit 1;fi
+            echo "Chrome-only CDP startup retry $i/3" >&2
+            sleep 2
+          done
+          [[ "$ready" == 1 ]] || { echo 'native Chrome startup not admitted'; exit 1; }
+          python3 - "$P/chrome.json" "$RUNNER_TEMP/r16-chrome/human" <<'PY'
+          import json,sys,glob,hashlib
+          from pathlib import Path
+          r=json.load(open(sys.argv[1]));c=r['synchronized_captures'];p=Path(sys.argv[2])
+          assert r['status']=='PASS_ACTUAL_CHROME_RASTER_ONLY' and r['source_route']=='HTTP_E2E_ORIGINAL_MODULE'
+          assert len(c)==1 and (c[0]['mode'],c[0]['output_frames'],c[0]['source_rate_hz'],c[0]['samples_per_frame'])==('human',60,48000,2400)
+          imgs=sorted(p.glob('frame-*.png'));assert len(imgs)==60
+          assert hashlib.sha256(imgs[0].read_bytes()).hexdigest()==c[0]['first_frame_sha256']
+          assert hashlib.sha256(imgs[-1].read_bytes()).hexdigest()==c[0]['last_frame_sha256']
+          print('PASS_60_ACTUAL_CHROME_SOURCE_FRAMES_3_VIEWS')
+          PY
+      - name: Actual native H264 AAC three-actor A/V and independent decoded mutant rejection
+        shell: bash
+        run: |
+          set -euo pipefail
+          P="$RUNNER_TEMP/r16-multi"
+          F="$RUNNER_TEMP/r16-chrome/human"
+          M='experiments/vocal-multiview/multiactorav'
+          FILTER="drawbox=x=0:y=0:w=96:h=24:color=black:t=fill,drawbox=x=0:y=0:w=24:h=24:color=red:t=fill:enable='eq(n,10)',drawbox=x=32:y=0:w=24:h=24:color=green:t=fill:enable='eq(n,20)',drawbox=x=64:y=0:w=24:h=24:color=blue:t=fill:enable='eq(n,40)'"
+          ffmpeg -nostdin -hide_banner -loglevel error -y -framerate 20 -i "$F/frame-%04d.png" -i "$P/mixed.wav" -filter:v "$FILTER" -map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 128k -t 3 -movflags +faststart -shortest "$P/good.mp4"
+          ffmpeg -nostdin -hide_banner -loglevel error -y -i "$P/good.mp4" -af 'adelay=960S:all=1,atrim=duration=3' -map 0:v:0 -map 0:a:0 -c:v copy -c:a aac -b:a 128k -t 3 "$P/bad_shift.mp4"
+          ffmpeg -nostdin -hide_banner -loglevel error -y -i "$P/good.mp4" -af "volume=0:enable='between(t,0.98,1.06)'" -map 0:v:0 -map 0:a:0 -c:v copy -c:a aac -b:a 128k -t 3 "$P/bad_mute_beta.mp4"
+          BAD="drawbox=x=0:y=0:w=96:h=24:color=black:t=fill,drawbox=x=64:y=0:w=24:h=24:color=red:t=fill:enable='eq(n,10)',drawbox=x=32:y=0:w=24:h=24:color=green:t=fill:enable='eq(n,20)',drawbox=x=64:y=0:w=24:h=24:color=blue:t=fill:enable='eq(n,40)'"
+          ffmpeg -nostdin -hide_banner -loglevel error -y -framerate 20 -i "$F/frame-%04d.png" -i "$P/mixed.wav" -filter:v "$BAD" -map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 128k -t 3 "$P/bad_actor_lane.mp4"
+          python3 "$M/oracle.py" "$P" "$P/good.mp4" "$P/bad_shift.mp4" "$P/bad_mute_beta.mp4" "$P/bad_actor_lane.mp4"
+          if python3 -O "$M/oracle.py" "$P" "$P/good.mp4" "$P/bad_shift.mp4" "$P/bad_mute_beta.mp4" "$P/bad_actor_lane.mp4" > "$P/optimized.log" 2>&1; then echo 'ERROR optimized Python bypassed three-actor oracle';exit 1;fi
+          grep -q 'optimized Python disabled R16 multi-actor AV assertions' "$P/optimized.log"
+          sha256sum "$P/good.mp4" "$P/observation.json"
+          echo 'PASS public three actor encoded AVC/AAC and causal source identity, actual Chrome schematics, no physical person or speech'
