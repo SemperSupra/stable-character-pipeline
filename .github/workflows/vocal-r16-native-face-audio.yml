@@ -1,0 +1,120 @@
+name: Vocal R16-A existing native Blender evaluated lip geometry with Go scene AAC/AV PTS
+on:
+  pull_request:
+    paths:
+      - 'qualification/vocal_r16_facial_audio/**'
+      - '.github/workflows/vocal-r16-native-face-audio.yml'
+permissions:
+  contents: read
+jobs:
+  original-native-facial-geometry-aac:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      OMP_NUM_THREADS: '2'
+      GOPROXY: 'off'
+      GOSUMDB: 'off'
+      GOTOOLCHAIN: 'local'
+    steps:
+      - name: Pinned read-only actual R16 test-merge source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Exact existing public R03 Blender rig and cue-to-Go owner
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: cb2b47afb7be4765b02b9e65c0717b47c6d470d9
+          path: pinned-r03
+          persist-credentials: false
+      - name: Exact independent self-authored source annotation witness
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: 97a508959999624367a14162834d3ab8773c701a
+          path: pinned-r02
+          persist-credentials: false
+      - name: Existing independent RGB-only R04 process observer
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: 5ba7e7b6309e5dd3241e00d5c5df33aacd9411d5
+          path: pinned-r04
+          persist-credentials: false
+      - name: Existing public Audio Foundry native Go scene v2 event candidate
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: 4196d34573dcfc29b9c8a8f027f775d7239951e5
+          path: pinned-scene
+          persist-credentials: false
+      - name: Python 3.11 for approved native Blender wheel
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Actual FFmpeg Blender and source custody prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          R="$RUNNER_TEMP/r16-native-face"
+          mkdir -p "$R/native" "$RUNNER_TEMP/r16-bpy-wheel"
+          sudo apt-get -qq update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -q -y --no-install-recommends xvfb ffmpeg libegl1 libgl1 libopengl0 libglx-mesa0 libosmesa6
+          python3 -m pip download --disable-pip-version-check --no-deps --only-binary=:all: --dest "$RUNNER_TEMP/r16-bpy-wheel" 'bpy==4.5.0'
+          test "$(find "$RUNNER_TEMP/r16-bpy-wheel" -name 'bpy-4.5.0*.whl' | wc -l)" -eq 1
+          printf '%s  %s\n' '666c9355869eb7025a3f771339f7871f55430ce89491a505d48dc96477430a8c' "$(find "$RUNNER_TEMP/r16-bpy-wheel" -name 'bpy-4.5.0*.whl' | head -1)" | sha256sum --check
+          python3 -m pip install --disable-pip-version-check --no-cache-dir "$RUNNER_TEMP"/r16-bpy-wheel/bpy-4.5.0*.whl
+          xvfb-run -a python3 -c 'import bpy; print("R16_REAL_BLENDER_RUNTIME",bpy.app.version_string); assert bpy.app.version[:3]==(4,5,0)'
+          ffmpeg -version | head -n 1
+          python3 - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          p=Path('pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json'); q=json.loads(p.read_text())
+          assert q['rights']=='ORIGINAL_SELF_AUTHORED_PUBLIC_SYNTHETIC' and q['actor']=='fictional_actor_a'
+          assert q['source_sha256']==hashlib.sha256(b'fictional-straw-sip-annotated-event-script-v1\n').hexdigest()
+          print('PASS_R16_PINNED_ORIGINAL_FICTIONAL_SOURCE',hashlib.sha256(p.read_bytes()).hexdigest())
+          PY
+      - name: Original unchanged native Blender producer creates 48 real rigged frames and GLB
+        shell: bash
+        run: |
+          set -euo pipefail
+          R="$RUNNER_TEMP/r16-native-face"; S=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          python3 pinned-r03/qualification/facial_performance_r03_native/test_phase_schedule.py "$S"
+          python3 -O pinned-r03/qualification/facial_performance_r03_native/test_phase_schedule.py "$S"
+          xvfb-run -a python3 -u pinned-r03/qualification/facial_performance_r03_native/build_blender.py -- --fixture "$S" --out "$R/native"
+          ffmpeg -nostdin -y -v error -framerate 24 -start_number 1 -i "$R/native/frames/frame_%03d.png" -frames:v 48 -c:v libx264 -crf 27 -preset veryfast -pix_fmt yuv420p "$R/native/face_proxy_48f.mp4"
+      - name: Fresh independent native Blender evaluated mesh geometry and R04 actual video observer
+        shell: bash
+        run: |
+          set -euo pipefail
+          R="$RUNNER_TEMP/r16-native-face"; S=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          xvfb-run -a python3 -u pinned-r03/qualification/facial_performance_r03_native/readback_blender.py -- --out "$R/native" --blend "$R/native/synthetic_face_r03.blend" --fixture "$S"
+          python3 pinned-r03/qualification/facial_performance_r03_native/observe_media.py "$R/native" "$S"
+          mkdir -p "$R/observations"
+          python3 pinned-r04/qualification/facial_performance_r04_inverse/observe_video.py --video "$R/native/face_proxy_48f.mp4" --out "$R/observations/r04.json"
+      - name: Actual unchanged Go Audio Foundry scene v2 render six annotated PCM cues
+        shell: bash
+        run: |
+          set -euo pipefail
+          R="$RUNNER_TEMP/r16-native-face"; S=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          python3 pinned-r03/qualification/facial_performance_r03_native/scene_cue_witness.py prepare --fixture "$S" --native "$R/native/source_native_manifest.json" --video "$R/native/face_proxy_48f.mp4" --root "$R/cues"
+          cp "$R/observations/r04.json" "$R/cues/observation.json"
+          (cd pinned-scene/audio-foundry && go test -race -count=1 ./scene && go vet ./scene)
+          (cd pinned-scene/audio-foundry && go run ./cmd/scene render -assets "$R/cues" -manifest "$R/cues/manifest.json" -out "$R/cues/mixed.wav") > "$R/cues/mix_receipt.json"
+          python3 pinned-r03/qualification/facial_performance_r03_native/scene_cue_witness.py verify --fixture "$S" --native "$R/native/source_native_manifest.json" --video "$R/native/face_proxy_48f.mp4" --root "$R/cues"
+      - name: Real H264/AAC new audiovisual mux and original Blender-frame source comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          R="$RUNNER_TEMP/r16-native-face"; P="$R/native/face_proxy_48f.mp4"; A="$R/cues/mixed.wav"
+          ffmpeg -nostdin -hide_banner -loglevel error -y -i "$P" -i "$A" -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 128k -t 2 -movflags +faststart "$R/good.mp4"
+          ffmpeg -nostdin -hide_banner -loglevel error -y -i "$R/good.mp4" -af 'adelay=960S:all=1,atrim=duration=2' -map 0:v:0 -map 0:a:0 -c:v copy -c:a aac -b:a 128k -t 2 "$R/bad_audio_shift.mp4"
+          ffmpeg -nostdin -hide_banner -loglevel error -y -i "$R/good.mp4" -af 'volume=0' -map 0:v:0 -map 0:a:0 -c:v copy -c:a aac -b:a 128k -t 2 "$R/bad_mute.mp4"
+          ffmpeg -nostdin -hide_banner -loglevel error -y -i "$P" -i "$A" -filter:v 'tpad=start_mode=clone:start_duration=0.04166666667,trim=duration=2,setpts=PTS-STARTPTS' -frames:v 48 -map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -crf 27 -pix_fmt yuv420p -c:a aac -b:a 128k -t 2 "$R/bad_video_shift.mp4"
+          S=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          python3 qualification/vocal_r16_facial_audio/oracle.py "$R" "$S" "$R/good.mp4" "$R/bad_audio_shift.mp4" "$R/bad_mute.mp4" "$R/bad_video_shift.mp4"
+          if python3 -O qualification/vocal_r16_facial_audio/oracle.py "$R" "$S" "$R/good.mp4" "$R/bad_audio_shift.mp4" "$R/bad_mute.mp4" "$R/bad_video_shift.mp4" > "$R/optimized.log" 2>&1; then echo 'ERROR optimized Python bypassed';exit 1;fi
+          grep -q 'optimized Python disabled R16 facial A/V verifier' "$R/optimized.log"
+          sha256sum "$R/good.mp4" "$R/r16-geometry-av-receipt.json"
+          echo 'PASS public 48 real original Blender geometry/video frames plus original Go scene mixed AAC and 6 authored calibration events; NO anatomy/activity acceptance'
