@@ -1,0 +1,96 @@
+name: Vocal R23-B native six-camera fictional RGB pixel and OOD HOLD witness
+on:
+  pull_request:
+    paths:
+      - 'qualification/vocal_r23_camera_pixels/**'
+      - '.github/workflows/vocal-r23-camera-pixels.yml'
+permissions:
+  contents: read
+jobs:
+  native-six-camera-pixels:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 33
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - name: Read-only public R23-B PR test merge
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Immutable original fictional R03 Blender rig
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: cb2b47afb7be4765b02b9e65c0717b47c6d470d9
+          path: pinned-r03
+          persist-credentials: false
+      - name: Immutable original fictional R02 annotated fixture
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: 97a508959999624367a14162834d3ab8773c701a
+          path: pinned-r02
+          persist-credentials: false
+      - name: Python 3.11 for frozen native bpy source
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Independent synthetic falsifiers and pinned Blender 4.5 installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 qualification/vocal_r23_camera_pixels/selftest.py
+          sudo apt-get -qq update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -y -q install --no-install-recommends xvfb ffmpeg libegl1 libgl1 libopengl0 libglx-mesa0 libosmesa6
+          mkdir -p "$RUNNER_TEMP/r23b-wheel" "$RUNNER_TEMP/r23b-native" "$RUNNER_TEMP/r23b-pixels"
+          python3 -m pip download --disable-pip-version-check --no-deps --only-binary=:all: --dest "$RUNNER_TEMP/r23b-wheel" 'bpy==4.5.0'
+          test "$(find "$RUNNER_TEMP/r23b-wheel" -name 'bpy-4.5.0*.whl' | wc -l)" -eq 1
+          printf '%s  %s\n' '666c9355869eb7025a3f771339f7871f55430ce89491a505d48dc96477430a8c' "$(find "$RUNNER_TEMP/r23b-wheel" -name 'bpy-4.5.0*.whl' | head -1)" | sha256sum --check
+          python3 -m pip install --disable-pip-version-check --no-cache-dir "$RUNNER_TEMP"/r23b-wheel/bpy-4.5.0*.whl
+          xvfb-run -a python3 -c 'import bpy;assert bpy.app.version[:3]==(4,5,0)'
+      - name: Native rebuild pinned original source, R18 volume and original R19 camera models
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          R="$RUNNER_TEMP/r23b-native"
+          xvfb-run -a python3 -u pinned-r03/qualification/facial_performance_r03_native/build_blender.py -- --fixture "$SRC" --out "$R"
+          ffmpeg -nostdin -y -v error -framerate 24 -start_number 1 -i "$R/frames/frame_%03d.png" -frames:v 48 -c:v libx264 -crf 27 -preset veryfast -pix_fmt yuv420p "$R/face_proxy_48f.mp4"
+          xvfb-run -a python3 -u qualification/vocal_r18_mesh_volume/extract_blender.py -- --blend "$R/synthetic_face_r03.blend" --fixture "$SRC" --video "$R/face_proxy_48f.mp4" --out "$R/original-indexed.json"
+          python3 qualification/vocal_r18_mesh_volume/oracle.py "$R/original-indexed.json" "$SRC" "$R/synthetic_face_r03.blend" "$R/face_proxy_48f.mp4"
+          xvfb-run -a python3 -u qualification/vocal_r19_volume_ood/camera_blender.py -- --blend "$R/synthetic_face_r03.blend" --fixture "$SRC" --video "$R/face_proxy_48f.mp4" --raw "$R/original-indexed.json" --out "$R/source-cameras.json"
+      - name: Derive unchanged experimental R19 lip and observe original R21 six camera matrices
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          R="$RUNNER_TEMP/r23b-native"
+          D="$RUNNER_TEMP/r23b-derived"
+          xvfb-run -a python3 -u qualification/vocal_r19_lip_volume/derive_blender.py -- --blend "$R/synthetic_face_r03.blend" --fixture "$SRC" --original-raw "$R/original-indexed.json" --native-video "$R/face_proxy_48f.mp4" --out "$D"
+          xvfb-run -a python3 -u qualification/vocal_r21_camera_ood/observe_blender.py -- --blend "$R/synthetic_face_r03.blend" --fixture "$SRC" --video "$R/face_proxy_48f.mp4" --source-raw "$R/original-indexed.json" --derived-raw "$D/derived-indexed-poses.json" --baseline-camera "$R/source-cameras.json" --out "$R/r21-profiles.json"
+          python3 qualification/vocal_r21_camera_ood/oracle.py "$R/r21-profiles.json" "$SRC" "$R/synthetic_face_r03.blend" "$R/face_proxy_48f.mp4"
+      - name: NEW actual 48 Blender source/derived PNGs across six actual source cameras
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          R="$RUNNER_TEMP/r23b-native"
+          D="$RUNNER_TEMP/r23b-derived"
+          P="$RUNNER_TEMP/r23b-pixels"
+          xvfb-run -a python3 -u qualification/vocal_r23_camera_pixels/render_blender.py -- --original "$R/synthetic_face_r03.blend" --derived "$D/derived_volume_candidate.blend" --fixture "$SRC" --profiled "$R/r21-profiles.json" --out "$P"
+      - name: Independent actual PNG decode RGB differences and hostile admission controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          R="$RUNNER_TEMP/r23b-native"
+          D="$RUNNER_TEMP/r23b-derived"
+          P="$RUNNER_TEMP/r23b-pixels"
+          X=qualification/vocal_r23_camera_pixels/oracle.py
+          python3 "$X" "$P" "$SRC" "$R/synthetic_face_r03.blend" "$D/derived_volume_candidate.blend" "$R/r21-profiles.json"
+          if python3 -O "$X" "$P" "$SRC" "$R/synthetic_face_r03.blend" "$D/derived_volume_candidate.blend" "$R/r21-profiles.json" > "$RUNNER_TEMP/r23b-optimized.log" 2>&1;then
+            echo 'ERROR: -O bypassed R23-B independent source/pixel checks';exit 1
+          fi
+          grep -q 'optimized Python disables R23-B native pixel evidence checks' "$RUNNER_TEMP/r23b-optimized.log"
+          echo 'PASS public fictional actual native RGB pixel observations; altered cameras, anatomy and photometry HELD'
