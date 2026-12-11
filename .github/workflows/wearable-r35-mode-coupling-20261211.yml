@@ -1,0 +1,107 @@
+name: Wearable R35 mode excitation and nonlinear contact qualification
+on:
+  push:
+    branches:
+      - research/wearable-r35-mode-coupling-20261211
+    paths:
+      - 'research/wearable-r35-mode-coupling-20261211/**'
+      - '.github/workflows/wearable-r35-mode-coupling-20261211.yml'
+permissions:
+  contents: read
+jobs:
+  exact:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [nonlinear_coupled, identifiability]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Pinned independent original CPU oracles
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          root=research/wearable-r35-mode-coupling-20261211
+          case "$LANE" in
+            nonlinear_coupled)
+              test "$(git hash-object "$root/nonlinear_coupled.py")" = 9dd1c9c1b9eda72cd346358dc47985e11cc6518b
+              args=()
+              ;;
+            identifiability)
+              test "$(git hash-object "$root/identifiability.py")" = 23b4c03e8b91f1dd19038cecb931b7c9bc64ab8d
+              test "$(git hash-object "$root/r34-native-observations.json")" = 1b8f857a1e1f2aedfad6ac69d9d6709f3a05a067
+              args=("$root/r34-native-observations.json")
+              ;;
+            *) exit 20;;
+          esac
+          echo "HEAD=$GITHUB_SHA LANE=$LANE ORIGINAL_SOURCE=$(git hash-object "$root/$LANE.py")"
+          python3 --version
+          python3 -B "$root/$LANE.py" "${args[@]}" > "$RUNNER_TEMP/normal.json"
+          python3 -BO "$root/$LANE.py" "${args[@]}" > "$RUNNER_TEMP/optimized.json"
+          cmp "$RUNNER_TEMP/normal.json" "$RUNNER_TEMP/optimized.json"
+          cat "$RUNNER_TEMP/normal.json"
+          sha256sum "$RUNNER_TEMP/normal.json"
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [shear, bend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Acquire pinned verified original Blender 5.2.5
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          script=research/wearable-r35-mode-coupling-20261211/native_modes.py
+          test "$(git hash-object "$script")" = 060ebd52fdad3a2fd2dc4d2ba7efaafab62db1d1
+          sha=38ae3ee5b1e3bcf89e3f0c92253d7c10fb0a3075
+          git fetch --depth 1 origin "$sha"
+          git show "$sha:research/wearable-r23-runtime-spacing-20261210/acquire.py" > "$RUNNER_TEMP/acquire.py"
+          test "$(git hash-object "$RUNNER_TEMP/acquire.py")" = 3f608ec3c1db3d16ee4765734549dfeb8bfcfeeb
+          python3 "$RUNNER_TEMP/acquire.py" test
+          archive="$RUNNER_TEMP/blender-archive/blender-5.2.5-linux-x64.tar.xz"
+          python3 "$RUNNER_TEMP/acquire.py" acquire "$archive"
+          python3 "$RUNNER_TEMP/acquire.py" verify "$archive"
+          mkdir "$RUNNER_TEMP/blender"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/blender"
+          bin="$(find "$RUNNER_TEMP/blender" -maxdepth 2 -type f -name blender | head -1)"
+          test -x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+      - name: Independent native source-original shear or bending excitation
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sha=6eb56666156038edab80d118b171c75558c76b41
+          git fetch --depth 1 origin "$sha"
+          test "$(git rev-parse "$sha:research/wearable-r21-matched-mass-20261210/matched.py")" = d5398a097dd03d9e47e957dbd23c6f43ae5b5acb
+          test "$(git rev-parse "$sha:research/native-blender-sew-plane-20261209/coupon.py")" = 81b891ae25d61068afca8ad6f563786e24a615e0
+          test "$(git rev-parse "$sha:research/native-blender-sew-plane-20261209/screen.py")" = 7ce72b04fa1088b698ed7bcbc81fbbe8815486b9
+          mkdir "$RUNNER_TEMP/r35-pinned"
+          git archive "$sha" research/wearable-r21-matched-mass-20261210 research/native-blender-sew-plane-20261209 | tar -xf - -C "$RUNNER_TEMP/r35-pinned"
+          blender --version
+          script=research/wearable-r35-mode-coupling-20261211/native_modes.py
+          test "$(git hash-object "$script")" = 060ebd52fdad3a2fd2dc4d2ba7efaafab62db1d1
+          echo "HEAD=$GITHUB_SHA MODE=$MODE SCRIPT_SHA=$(git hash-object "$script")"
+          blender -b --disable-autoexec -t 2 --python-exit-code 12 --python "$script" -- "$RUNNER_TEMP/r35-pinned/research" "$MODE" | tee "$RUNNER_TEMP/r35-$MODE.log"
+          sha256sum "$RUNNER_TEMP/r35-$MODE.log"
+      - name: Short-lived original source-safe native receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r35-native-${{ matrix.mode }}-log
+          path: ${{ runner.temp }}/r35-${{ matrix.mode }}.log
+          if-no-files-found: warn
+          retention-days: 3
