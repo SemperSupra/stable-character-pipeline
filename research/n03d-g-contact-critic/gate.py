@@ -48,8 +48,8 @@ def measure(points,fps=24):
    if dt<=0:raise ValueError("NON_POSITIVE_CLOCK")
    speeds.append(math.hypot(b["xy_m"][0]-a["xy_m"][0],b["xy_m"][1]-a["xy_m"][1])/dt)
  return {"minimum_z_m":round(minz,6),"maximum_z_m":round(maxz,6),
-  "penetration_m":round(max(0,-minz),6),"near_ground_samples":len(idx),
-  "adjacent_contact_speed_pairs":len(speeds),"max_near_ground_slide_mps":round(max(speeds),6) if speeds else None}
+  "penetration_m":max(0,-minz),"near_ground_samples":len(idx),
+  "adjacent_contact_speed_pairs":len(speeds),"max_near_ground_slide_mps":max(speeds) if speeds else None}
 
 def decide(obs):
  validate(obs)
@@ -65,14 +65,14 @@ def decide(obs):
    if m["max_near_ground_slide_mps"] is None:
     sideReasons.append("UNKNOWN_SLIDING_NOT_OBSERVABLE")
    elif m["max_near_ground_slide_mps"]>.08:sideReasons.append("NEAR_GROUND_SKATING_GT_0P08_MPS")
-   if not obj.get("anatomical_side_verified",False):
+   if obj.get("anatomical_side_verified") is not True:
     sideReasons.append("ANATOMICAL_PARTITION_UNVERIFIED")
    rows.append({"actor":actor["actor"],"partition":side,"numeric":m,
     "reasons":sideReasons})
    reasons.extend(sideReasons)
  if obs.get("independent_visual_review_passed") is not True:
   reasons.append("INDEPENDENT_VISUAL_REVIEW_NOT_PASSED")
- if not obs.get("post_ik_source_rig_verified",False):
+ if obs.get("post_ik_source_rig_verified") is not True:
   reasons.append("POST_IK_RIG_NOT_VERIFIED")
  if obs.get("root_correction_m") is None:
   reasons.append("UNKNOWN_ROOT_CORRECTION")
