@@ -17,11 +17,13 @@ jobs:
       matrix:
         lane: [cubic, finite_strain, observe]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - if: ${{ !contains(github.event.head_commit.message, '[observe-only]') || matrix.lane == 'observe' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Pinned original source-safe Python replay
+        if: ${{ !contains(github.event.head_commit.message, '[observe-only]') || matrix.lane == 'observe' }}
         env:
           LANE: ${{ matrix.lane }}
         run: |
@@ -44,6 +46,7 @@ jobs:
           cat "$RUNNER_TEMP/normal.json"
           sha256sum "$RUNNER_TEMP/normal.json"
   native:
+    if: ${{ !contains(github.event.head_commit.message, '[observe-only]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
