@@ -1,0 +1,70 @@
+name: Wearable R31 targeted volume observation correction
+on:
+  push:
+    branches:
+      - research/wearable-r26-layer-coupling-20261210
+    paths:
+      - 'research/wearable-r31-volume-observation-correction-20261211/**'
+      - '.github/workflows/wearable-r31-volume-observation-correction-20261211.yml'
+permissions:
+  contents: read
+env:
+  ROOT: research/wearable-r31-volume-observation-correction-20261211
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [volume]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Reuse R23 verified public Blender runtime
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object "$ROOT/native.py")" = 45a1173409d6b5987c9c513e9b099155fe2f31c6
+          sha=38ae3ee5b1e3bcf89e3f0c92253d7c10fb0a3075
+          git fetch --depth 1 origin "$sha"
+          git show "$sha:research/wearable-r23-runtime-spacing-20261210/acquire.py" > "$RUNNER_TEMP/acquire.py"
+          test "$(git hash-object "$RUNNER_TEMP/acquire.py")" = 3f608ec3c1db3d16ee4765734549dfeb8bfcfeeb
+          python3 "$RUNNER_TEMP/acquire.py" test
+          archive="$RUNNER_TEMP/blender-archive/blender-5.2.5-linux-x64.tar.xz"
+          python3 "$RUNNER_TEMP/acquire.py" acquire "$archive"
+          python3 "$RUNNER_TEMP/acquire.py" verify "$archive"
+          mkdir "$RUNNER_TEMP/blender"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/blender"
+          bin="$(find "$RUNNER_TEMP/blender" -maxdepth 2 -type f -name blender | head -1)"
+          test -x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+      - name: Native evaluated geometry controls
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          blender --version
+          out="$RUNNER_TEMP/r31-output"
+          mkdir "$out"
+          if [ "$LANE" = volume ]; then
+            blender -b --disable-autoexec -t 2 --python-exit-code 12 --python "$ROOT/native.py" -- capture "$out"
+            blender -b "$out/volume.blend" --disable-autoexec -t 2 --python-exit-code 12 --python "$ROOT/native.py" -- reopen "$out"
+            cmp "$out/capture.json" "$out/reopen.json"
+          else
+            blender -b --disable-autoexec -t 2 --python-exit-code 12 --python "$ROOT/native.py" -- solve "$out"
+            cp "$out/solve.json" "$out/first.json"
+            blender -b --disable-autoexec -t 2 --python-exit-code 12 --python "$ROOT/native.py" -- solve "$out"
+            cmp "$out/first.json" "$out/solve.json"
+          fi
+          sha256sum "$out/"*
+      - name: Retain original synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r31-corrected-${{ matrix.lane }}
+          path: ${{ runner.temp }}/r31-output/
+          if-no-files-found: warn
+          retention-days: 3
