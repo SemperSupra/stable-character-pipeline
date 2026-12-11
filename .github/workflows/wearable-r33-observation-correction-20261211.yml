@@ -1,0 +1,44 @@
+name: Wearable R33 original observation corrective replay
+on:
+  push:
+    branches:
+      - research/wearable-r26-layer-coupling-20261210
+    paths:
+      - 'research/wearable-r33-observation-correction-20261211/**'
+      - '.github/workflows/wearable-r33-observation-correction-20261211.yml'
+permissions:
+  contents: read
+jobs:
+  original-capture-replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Restore exact original receipt and preserve first RED
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          root=research/wearable-r33-observation-correction-20261211
+          original=research/wearable-r33-continuous-fem-20261211/native_receipt.py
+          test "$(git hash-object "$original")" = 67b7ebd6eb971d6bc38deb2d2edc6cb3c45bbb51
+          test "$(git hash-object "$root/bounded_consumer.py")" = 6ea68dd85f552ed05f3bb10d3e6b424cda45d44f
+          test "$(git hash-object "$root/original-capture.json.gz.b64")" = 72152975751d5dabce61704bd351e4c5c4c750b4
+          base64 -d "$root/original-capture.json.gz.b64" > "$RUNNER_TEMP/capture.gz"
+          echo "9812f0b1d99a86bb8995f59d54e9d86548cd0760c18908b43058e196a6e13b4e  $RUNNER_TEMP/capture.gz" | sha256sum -c -
+          gzip -dc "$RUNNER_TEMP/capture.gz" > "$RUNNER_TEMP/capture.json"
+          echo "3252a9e1cc83d1174bf27ededfad28ee7f0adfd48f0cadfeccab5fca434d9514  $RUNNER_TEMP/capture.json" | sha256sum -c -
+          revision=d380e975392161c14e9b39b564dfc7b69bf6f942
+          set +e
+          python3 -B "$original" "$RUNNER_TEMP/capture.json" "$revision" > "$RUNNER_TEMP/first-red.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/first-red.log"
+          test "$rc" = 1
+          grep -F 'ValueError: independent authored witness' "$RUNNER_TEMP/first-red.log"
+          python3 -B "$root/bounded_consumer.py" "$RUNNER_TEMP/capture.json" "$revision" | tee "$RUNNER_TEMP/normal.json"
+          python3 -BO "$root/bounded_consumer.py" "$RUNNER_TEMP/capture.json" "$revision" > "$RUNNER_TEMP/optimized.json"
+          cmp "$RUNNER_TEMP/normal.json" "$RUNNER_TEMP/optimized.json"
+          sha256sum "$RUNNER_TEMP/normal.json"
