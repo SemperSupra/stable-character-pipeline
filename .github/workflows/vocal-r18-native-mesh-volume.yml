@@ -1,0 +1,80 @@
+name: Vocal R18-B cold original Blender mesh-volume metric and source-clock audit
+on:
+  pull_request:
+    paths:
+      - 'qualification/vocal_r18_mesh_volume/**'
+      - '.github/workflows/vocal-r18-native-mesh-volume.yml'
+permissions:
+  contents: read
+jobs:
+  native-indexed-mesh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - name: Pinned read-only actual GitHub test-merge source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Pinned original public R03 Blender native producer
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: cb2b47afb7be4765b02b9e65c0717b47c6d470d9
+          path: pinned-r03
+          persist-credentials: false
+      - name: Pinned original public R02 fictional annotation not media
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: 97a508959999624367a14162834d3ab8773c701a
+          path: pinned-r02
+          persist-credentials: false
+      - name: Free Ubuntu native Blender wheel and FFmpeg prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 --version
+          sudo apt-get -qq update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -y -q install --no-install-recommends xvfb ffmpeg libegl1 libgl1 libopengl0 libglx-mesa0 libosmesa6
+          python3 -m pip --version || true
+      - name: Python 3.11 exact Blender research wheel support
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: false
+      - name: Pin and install original approved bpy 4.5.0 wheel only
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/r18-wheel" "$RUNNER_TEMP/r18-native"
+          python3 -m pip download --disable-pip-version-check --no-deps --only-binary=:all: --dest "$RUNNER_TEMP/r18-wheel" 'bpy==4.5.0'
+          test "$(find "$RUNNER_TEMP/r18-wheel" -name 'bpy-4.5.0*.whl' | wc -l)" -eq 1
+          printf '%s  %s\n' '666c9355869eb7025a3f771339f7871f55430ce89491a505d48dc96477430a8c' "$(find "$RUNNER_TEMP/r18-wheel" -name 'bpy-4.5.0*.whl' | head -1)" | sha256sum --check
+          python3 -m pip install --disable-pip-version-check --no-cache-dir "$RUNNER_TEMP"/r18-wheel/bpy-4.5.0*.whl
+          xvfb-run -a python3 -c 'import bpy;assert bpy.app.version[:3]==(4,5,0);print("PINNED_R18_BPY",bpy.app.version_string)'
+      - name: Immutable original native Blender makes REAL 48-frame rig/GLB and video
+        shell: bash
+        run: |
+          set -euo pipefail
+          R="$RUNNER_TEMP/r18-native"
+          SOURCE=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          xvfb-run -a python3 -u pinned-r03/qualification/facial_performance_r03_native/build_blender.py -- --fixture "$SOURCE" --out "$R"
+          ffmpeg -nostdin -y -v error -framerate 24 -start_number 1 -i "$R/frames/frame_%03d.png" -frames:v 48 -c:v libx264 -crf 27 -preset veryfast -pix_fmt yuv420p "$R/face_proxy_48f.mp4"
+      - name: Fresh native Blender evaluated world vertices + independent metric volume oracle
+        shell: bash
+        run: |
+          set -euo pipefail
+          R="$RUNNER_TEMP/r18-native"
+          SOURCE=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          X=qualification/vocal_r18_mesh_volume
+          xvfb-run -a python3 -u "$X/extract_blender.py" -- --blend "$R/synthetic_face_r03.blend" --fixture "$SOURCE" --video "$R/face_proxy_48f.mp4" --out "$R/raw-indexed-mesh.json"
+          python3 "$X/oracle.py" "$R/raw-indexed-mesh.json" "$SOURCE" "$R/synthetic_face_r03.blend" "$R/face_proxy_48f.mp4"
+          if python3 -O "$X/oracle.py" "$R/raw-indexed-mesh.json" "$SOURCE" "$R/synthetic_face_r03.blend" "$R/face_proxy_48f.mp4" > "$R/optimized.log" 2>&1;then
+            echo 'ERROR: -O bypassed source-metric evidence';exit 1
+          fi
+          grep -q 'optimized Python disables independent native mesh-volume evidence checks' "$R/optimized.log"
+          sha256sum "$R/raw-indexed-mesh.json"
+          echo 'PASS native ORIGINAL source 48 indexed frame x 3 evaluated 3D meshes, independent topology/volume audit; NOT biological physics or anatomical validity'
