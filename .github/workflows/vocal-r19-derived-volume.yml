@@ -1,0 +1,94 @@
+name: Vocal R19-A original fictional native lip-volume correction dose DOE
+on:
+  pull_request:
+    paths:
+      - 'qualification/vocal_r19_lip_volume/**'
+      - '.github/workflows/vocal-r19-derived-volume.yml'
+permissions:
+  contents: read
+jobs:
+  native-original-derived-volume-doe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - name: Read-only actual R19 PR test-merge source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Immutable original fictional R03 Blender rig (not a new source)
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: cb2b47afb7be4765b02b9e65c0717b47c6d470d9
+          path: pinned-r03
+          persist-credentials: false
+      - name: Immutable original fictional R02 annotated-source fixture
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: 97a508959999624367a14162834d3ab8773c701a
+          path: pinned-r02
+          persist-credentials: false
+      - name: Python 3.11 for previous qualified bpy 4.5.0 package
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Free Ubuntu Blender/FFmpeg prerequisites and exact pinned wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get -qq update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -y -q install --no-install-recommends xvfb ffmpeg libegl1 libgl1 libopengl0 libglx-mesa0 libosmesa6
+          python3 qualification/vocal_r19_lip_volume/selftest.py
+          mkdir -p "$RUNNER_TEMP/r19-wheel" "$RUNNER_TEMP/r19-original"
+          python3 -m pip download --disable-pip-version-check --no-deps --only-binary=:all: --dest "$RUNNER_TEMP/r19-wheel" 'bpy==4.5.0'
+          test "$(find "$RUNNER_TEMP/r19-wheel" -name 'bpy-4.5.0*.whl' | wc -l)" -eq 1
+          printf '%s  %s\n' '666c9355869eb7025a3f771339f7871f55430ce89491a505d48dc96477430a8c' "$(find "$RUNNER_TEMP/r19-wheel" -name 'bpy-4.5.0*.whl' | head -1)" | sha256sum --check
+          python3 -m pip install --disable-pip-version-check --no-cache-dir "$RUNNER_TEMP"/r19-wheel/bpy-4.5.0*.whl
+          xvfb-run -a python3 -c 'import bpy;assert bpy.app.version[:3]==(4,5,0);print("PINNED_R19_ORIGINAL_BPY",bpy.app.version_string)'
+          ffmpeg -version | head -n 1
+      - name: Generate original unchanged native fictional R03 mesh and H264 evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          R="$RUNNER_TEMP/r19-original"
+          xvfb-run -a python3 -u pinned-r03/qualification/facial_performance_r03_native/build_blender.py -- --fixture "$SOURCE" --out "$R"
+          ffmpeg -nostdin -y -v error -framerate 24 -start_number 1 -i "$R/frames/frame_%03d.png" -frames:v 48 -c:v libx264 -crf 27 -preset veryfast -pix_fmt yuv420p "$R/face_proxy_48f.mp4"
+      - name: Requalify unchanged R18-B source-invariant actual indexed facial mesh volume
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          R="$RUNNER_TEMP/r19-original"
+          X=qualification/vocal_r18_mesh_volume
+          xvfb-run -a python3 -u "$X/extract_blender.py" -- --blend "$R/synthetic_face_r03.blend" --fixture "$SOURCE" --video "$R/face_proxy_48f.mp4" --out "$R/source-indexed.json"
+          python3 "$X/oracle.py" "$R/source-indexed.json" "$SOURCE" "$R/synthetic_face_r03.blend" "$R/face_proxy_48f.mp4"
+      - name: New isolated derived shape key and actual Blender four-dose indexed mesh suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          R="$RUNNER_TEMP/r19-original"
+          D="$RUNNER_TEMP/r19-derived"
+          X=qualification/vocal_r19_lip_volume
+          xvfb-run -a python3 -u "$X/derive_blender.py" -- --blend "$R/synthetic_face_r03.blend" --fixture "$SOURCE" --original-raw "$R/source-indexed.json" --native-video "$R/face_proxy_48f.mp4" --out "$D"
+          ffmpeg -nostdin -v error -y -framerate 24 -start_number 1 -i "$D/frames/frame_%03d.png" -frames:v 48 -c:v libx264 -crf 27 -preset veryfast -pix_fmt yuv420p "$D/volume_candidate_48f.mp4"
+      - name: Independent pure Python math volumes, camera projection, real decoded H264, hostile controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          R="$RUNNER_TEMP/r19-original"
+          D="$RUNNER_TEMP/r19-derived"
+          X=qualification/vocal_r19_lip_volume
+          python3 "$X/oracle.py" "$D/derived-indexed-poses.json" "$R/source-indexed.json" "$SOURCE" "$R/synthetic_face_r03.blend" "$R/face_proxy_48f.mp4" "$D/volume_candidate_48f.mp4" | tee "$RUNNER_TEMP/r19-receipt.txt"
+          if python3 -O "$X/oracle.py" "$D/derived-indexed-poses.json" "$R/source-indexed.json" "$SOURCE" "$R/synthetic_face_r03.blend" "$R/face_proxy_48f.mp4" "$D/volume_candidate_48f.mp4" > "$RUNNER_TEMP/optimized.log" 2>&1;then
+            echo 'ERROR: -O bypassed R19 source geometry math';exit 1
+          fi
+          grep -q 'optimized Python disables R19-A original geometry/visual checks' "$RUNNER_TEMP/optimized.log"
+          sha256sum "$R/synthetic_face_r03.blend" "$D/derived_volume_candidate.blend" "$D/volume_candidate_48f.mp4" "$D/derived-indexed-poses.json"
+          echo 'PASS public 4-dose original source preserved lip-volume DOE, real Blender 48-frame derived video, independent source/volume/projection; no tissue physics'
