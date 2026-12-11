@@ -34,7 +34,8 @@ def check(good,name):
 
 
 def gate(a,b,am,bm):
-    check(a['schema']=='vocal_r21_dynamic_contact_readback.v0' and
+    check(am['schema']=='vocal_r21_native_dynamic_proxy_contact.v0' and
+          bm['schema']=='vocal_r21_original_camera_profile_readback.v0' and
           b['schema']=='vocal_r21_camera_ood_independent.v0','SOURCE_RECEIPT_SCHEMA')
     check(a['native_frames']==b['source_frames']==48 and a['compared_source_pairs']==288, 'SOURCE_FRAME_PAIR_OWNERSHIP')
     check(a['contact_status']=='HOLD_PROXY_BVH_INTERSECTIONS_NOT_PHYSICAL_CONTACT' and
