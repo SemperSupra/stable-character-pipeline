@@ -60,7 +60,7 @@ def warped(points,method):
         if method=='screen_translate':out.append([x+.65,y,z])
         elif method=='xy_anisotropic':out.append([c[0]+1.9*u,c[1]+v/1.9,z])
         elif method=='depth_to_height':out.append([x,c[1]+v/2.5,c[2]+2.5*w])
-        elif method=='z_shear':out.append([c[0]+u+2.0*w,y,z])
+        elif method=='z_shear':out.append([c[0]+u+6.0*w,y,z])
         else:raise ValueError('UNKNOWN_CONTROL')
     return out
 
@@ -99,7 +99,7 @@ def verify(source,cameras,fixture_bytes,blend_bytes,video_bytes,raw_bytes):
                 b=project(changed,cam)
                 displacements[camname]=max(abs(a-bb) for a,bb in zip(baseline[camname],b))*256
             maximum=max(displacements.values())
-            check(maximum>3.0,'VISUAL_ADVERSARY_NOT_OBSERVABLE')
+            check(maximum>3.0,f'VISUAL_ADVERSARY_NOT_OBSERVABLE:frame={index} transform={name} measured_max_px={maximum:.6f}')
             results.append({'frame':index,'source_sample_index':frame['sample_index'],'perturbation':name,
                             'signed_volume_ratio':delta/control,'source_world_volume':control,
                             'projected_bbox_displacement_px':displacements,
