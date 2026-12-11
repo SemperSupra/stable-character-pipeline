@@ -1,0 +1,52 @@
+name: Vocal R18-A exact sample 3D geometry source/volume contract public-only
+on:
+  pull_request:
+    paths:
+      - 'experiments/vocal-multiview/sourceadapter/morphstate/**'
+      - 'experiments/vocal-multiview/sourceadapter/cmd/morphstate-demo/**'
+      - '.github/workflows/vocal-r18-morphstate.yml'
+permissions:
+  contents: read
+jobs:
+  source-geometry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read-only actual GitHub test-merge source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Exact source-native offline Go race, vet, CLI
+        working-directory: experiments/vocal-multiview/sourceadapter
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -race -count=1 ./...
+          go vet ./...
+          go build -o "$RUNNER_TEMP/r18-morphstate-demo" ./cmd/morphstate-demo
+          go build -o "$RUNNER_TEMP/r18-existing-original-mocks" ./cmd/mock-fixtures
+      - name: Independent actual WAV exact-source index and Python volume oracle with hostile mutants
+        working-directory: experiments/vocal-multiview/sourceadapter
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/r18-existing-original-mocks" -out "$RUNNER_TEMP/r18-mocks"
+          WAV="$RUNNER_TEMP/r18-mocks/post.wav"
+          SRC="$RUNNER_TEMP/r18-mocks/post.json"
+          SHA="$(sha256sum "$WAV" | awk '{print $1}')"
+          "$RUNNER_TEMP/r18-morphstate-demo" -wav "$WAV" -manifest "$SRC" -expected-source-id mock_post_source -expected-version synthetic_v0 -expected-sha256 "$SHA" > "$RUNNER_TEMP/r18-receipt.json"
+          python3 morphstate/oracle.py "$SRC" "$WAV" "$RUNNER_TEMP/r18-receipt.json"
+          if "$RUNNER_TEMP/r18-morphstate-demo" -wav "$WAV" -manifest "$SRC" -expected-source-id different_source -expected-version synthetic_v0 -expected-sha256 "$SHA" > "$RUNNER_TEMP/invalid.out" 2>&1; then
+            echo 'ERROR: source forgery accepted';exit 1
+          fi
+          test ! -s "$RUNNER_TEMP/invalid.out" || grep -q 'MORPHSTATE_REJECTED' "$RUNNER_TEMP/invalid.out"
+          if python3 -O morphstate/oracle.py "$SRC" "$WAV" "$RUNNER_TEMP/r18-receipt.json" > "$RUNNER_TEMP/optimized.log" 2>&1;then
+            echo 'ERROR: -O bypassed independent evidence';exit 1
+          fi
+          grep -q 'optimized Python disables source-geometry evidence checks' "$RUNNER_TEMP/optimized.log"
+          sha256sum "$RUNNER_TEMP/r18-receipt.json"
+          echo 'PASS public-only source-bound sample indexed mesh, real R10 causality and independent volumetric metric witness; NOT anatomy or phonation'
