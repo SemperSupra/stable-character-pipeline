@@ -1,0 +1,139 @@
+name: Vocal R20 original R19-A/B same-source volumetric/view joint qualification
+on:
+  pull_request:
+    paths:
+      - 'qualification/vocal_r20_same_source/**'
+      - '.github/workflows/vocal-r20-joint-volume-view.yml'
+permissions:
+  contents: read
+jobs:
+  original-r19-source-admission:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read-only actual R20 GitHub PR test merge
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Verify all ten exact byte-preserved independently qualified R19 A/B donor sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import subprocess
+          refs={
+            '.github/workflows/vocal-r19-derived-volume.yml':'610cb79968ad5af9068f2a15a703b2023428c71f',
+            'qualification/vocal_r19_lip_volume/README.md':'8af847c60d0ed7ad524c4c36750a4d2930bb5105',
+            'qualification/vocal_r19_lip_volume/derive_blender.py':'0fb8d03db5f1fde93b6b10fe4891bbe5604baa38',
+            'qualification/vocal_r19_lip_volume/oracle.py':'7353998e2bd1981662b65e4720f6f067e4c0d45a',
+            'qualification/vocal_r19_lip_volume/selftest.py':'1a8d6346425a52d3bcdaebed3d374267bfa4f096',
+            '.github/workflows/vocal-r19-volume-ood.yml':'f804afcbc12f1824e7cb093bf5f3cdf8ca7fd224',
+            'qualification/vocal_r19_volume_ood/README.md':'bb116829d1ad2fd9f27af8e400c715f739bbfedf',
+            'qualification/vocal_r19_volume_ood/camera_blender.py':'e2621c452f6cb21abbf4124e2b193c8650e7367f',
+            'qualification/vocal_r19_volume_ood/selftest.py':'0e5e22a96905c3641e0a4927641ce8ff49f07136',
+            'qualification/vocal_r19_volume_ood/stress.py':'13917edc97d066ac7feec61a6719160cb3d40a43',
+          }
+          assert len(refs)==10
+          for path,sha in refs.items():
+              now=subprocess.check_output(['git','hash-object',path],text=True).strip()
+              if now!=sha:raise RuntimeError('R19_DONOR_BLOB_MISMATCH '+path)
+          print('PASS 10 exact-original Go-Python/Blender R19-A/B source/workflow Git blobs unchanged')
+          PY
+      - name: Requalify original source-neutral Go and both distinct math preflights
+        working-directory: experiments/vocal-multiview/sourceadapter
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -race -count=1 ./...
+          go vet ./...
+          python3 "$GITHUB_WORKSPACE/qualification/vocal_r19_lip_volume/selftest.py"
+          python3 "$GITHUB_WORKSPACE/qualification/vocal_r19_volume_ood/selftest.py"
+          echo 'PASS independent R19 source and math, NO source-family reassignment'
+  same-native-source-geometry-and-raster:
+    needs: original-r19-source-admission
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - name: Read-only actual R20 test-merge source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Original read-only fictional R03 Blender rig
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: cb2b47afb7be4765b02b9e65c0717b47c6d470d9
+          path: pinned-r03
+          persist-credentials: false
+      - name: Original read-only R02 source annotation
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: SemperSupra/stable-character-pipeline
+          ref: 97a508959999624367a14162834d3ab8773c701a
+          path: pinned-r02
+          persist-credentials: false
+      - name: Python 3.11 approved exact native Blender wheel
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Free Ubuntu native FFmpeg/Blender prerequisite and SHA wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get -qq update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -y -q install --no-install-recommends xvfb ffmpeg libegl1 libgl1 libopengl0 libglx-mesa0 libosmesa6
+          mkdir -p "$RUNNER_TEMP/r20-wheel" "$RUNNER_TEMP/r20-original"
+          python3 -m pip download --disable-pip-version-check --no-deps --only-binary=:all: --dest "$RUNNER_TEMP/r20-wheel" 'bpy==4.5.0'
+          test "$(find "$RUNNER_TEMP/r20-wheel" -name 'bpy-4.5.0*.whl' | wc -l)" -eq 1
+          printf '%s  %s\n' '666c9355869eb7025a3f771339f7871f55430ce89491a505d48dc96477430a8c' "$(find "$RUNNER_TEMP/r20-wheel" -name 'bpy-4.5.0*.whl' | head -1)" | sha256sum --check
+          python3 -m pip install --disable-pip-version-check --no-cache-dir "$RUNNER_TEMP"/r20-wheel/bpy-4.5.0*.whl
+          xvfb-run -a python3 -c 'import bpy;assert bpy.app.version[:3]==(4,5,0);print("R20_ORIGINAL_BPY",bpy.app.version_string)'
+      - name: Produce exact original R03 fictional face source and real 48 H264 frames
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/r20-original"
+          SOURCE=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          xvfb-run -a python3 -u pinned-r03/qualification/facial_performance_r03_native/build_blender.py -- --fixture "$SOURCE" --out "$ROOT"
+          ffmpeg -nostdin -y -v error -framerate 24 -start_number 1 -i "$ROOT/frames/frame_%03d.png" -frames:v 48 -c:v libx264 -crf 27 -preset veryfast -pix_fmt yuv420p "$ROOT/face_proxy_48f.mp4"
+      - name: Extract independent actual original 48x3 indexed meshes and camera proof
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/r20-original"
+          SOURCE=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          xvfb-run -a python3 -u qualification/vocal_r18_mesh_volume/extract_blender.py -- --blend "$ROOT/synthetic_face_r03.blend" --fixture "$SOURCE" --video "$ROOT/face_proxy_48f.mp4" --out "$ROOT/original-indexed.json"
+          python3 qualification/vocal_r18_mesh_volume/oracle.py "$ROOT/original-indexed.json" "$SOURCE" "$ROOT/synthetic_face_r03.blend" "$ROOT/face_proxy_48f.mp4"
+          xvfb-run -a python3 -u qualification/vocal_r19_volume_ood/camera_blender.py -- --blend "$ROOT/synthetic_face_r03.blend" --fixture "$SOURCE" --video "$ROOT/face_proxy_48f.mp4" --raw "$ROOT/original-indexed.json" --out "$ROOT/cameras.json"
+      - name: Run both original R19 geometry workcells on IDENTICAL real Blender inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/r20-original"
+          DERIVED="$RUNNER_TEMP/r20-derived"
+          SOURCE=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          xvfb-run -a python3 -u qualification/vocal_r19_lip_volume/derive_blender.py -- --blend "$ROOT/synthetic_face_r03.blend" --fixture "$SOURCE" --original-raw "$ROOT/original-indexed.json" --native-video "$ROOT/face_proxy_48f.mp4" --out "$DERIVED"
+          ffmpeg -nostdin -y -v error -framerate 24 -start_number 1 -i "$DERIVED/frames/frame_%03d.png" -frames:v 48 -c:v libx264 -crf 27 -preset veryfast -pix_fmt yuv420p "$DERIVED/volume_candidate_48f.mp4"
+          python3 qualification/vocal_r19_lip_volume/oracle.py "$DERIVED/derived-indexed-poses.json" "$ROOT/original-indexed.json" "$SOURCE" "$ROOT/synthetic_face_r03.blend" "$ROOT/face_proxy_48f.mp4" "$DERIVED/volume_candidate_48f.mp4"
+          python3 qualification/vocal_r19_volume_ood/stress.py "$ROOT/original-indexed.json" "$ROOT/cameras.json" "$SOURCE" "$ROOT/synthetic_face_r03.blend" "$ROOT/face_proxy_48f.mp4"
+      - name: NEW independent same-source A/B joint volume AND view acceptance with falsifiers
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/r20-original"
+          DERIVED="$RUNNER_TEMP/r20-derived"
+          SOURCE=pinned-r02/qualification/facial_performance_r02/straw_sip.synthetic.json
+          python3 qualification/vocal_r20_same_source/converge.py "$ROOT/original-indexed.json" "$DERIVED/derived-indexed-poses.json" "$ROOT/cameras.json" "$SOURCE" "$ROOT/synthetic_face_r03.blend" "$ROOT/face_proxy_48f.mp4" "$DERIVED/volume_candidate_48f.mp4" | tee "$RUNNER_TEMP/r20-source-joint-receipt.txt"
+          if python3 -O qualification/vocal_r20_same_source/converge.py "$ROOT/original-indexed.json" "$DERIVED/derived-indexed-poses.json" "$ROOT/cameras.json" "$SOURCE" "$ROOT/synthetic_face_r03.blend" "$ROOT/face_proxy_48f.mp4" "$DERIVED/volume_candidate_48f.mp4" > "$RUNNER_TEMP/r20-optimized.log" 2>&1;then
+            echo 'ERROR: -O bypassed R20 source admission';exit 1
+          fi
+          grep -q 'optimized Python disables R20 multiobjective source checks' "$RUNNER_TEMP/r20-optimized.log"
+          sha256sum "$ROOT/original-indexed.json" "$DERIVED/derived-indexed-poses.json" "$DERIVED/volume_candidate_48f.mp4"
+          echo 'PASS source-original geometric volume+orthographic projection critic, distinct-view negative holds, NOT anatomical/physiology'
