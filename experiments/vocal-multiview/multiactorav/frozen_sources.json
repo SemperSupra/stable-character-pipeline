@@ -1,0 +1,38 @@
+{
+  "schema": "vocal_r16_three_actor_source.v0",
+  "rights": "ORIGINAL_SELF_AUTHORED_PUBLIC_SYNTHETIC",
+  "clock_hz": 48000,
+  "scene_samples": 144000,
+  "sources": [
+    {
+      "actor": "alpha",
+      "category": "human_voice",
+      "samples": 144000,
+      "global_start_sample": 0,
+      "cue_local_sample": 24000,
+      "amplitude": 14000,
+      "visual_lane_x": 10,
+      "sha256": "2e38e413a365014c9ea12954ba42a46d7567f63b073486dfc304899f6997f5de"
+    },
+    {
+      "actor": "beta",
+      "category": "robot_voice",
+      "samples": 96000,
+      "global_start_sample": 48000,
+      "cue_local_sample": 0,
+      "amplitude": 9000,
+      "visual_lane_x": 42,
+      "sha256": "f9228fe899e756c1f43e7938039d2323f32ef59d246cbe569c6f47f635d05bd6"
+    },
+    {
+      "actor": "gamma",
+      "category": "alien_voice",
+      "samples": 48000,
+      "global_start_sample": 96000,
+      "cue_local_sample": 0,
+      "amplitude": 5500,
+      "visual_lane_x": 74,
+      "sha256": "c380d7bfe70de6cc53cca13bf05fcbfd50c766a399101a77259b8a4b64b2adb8"
+    }
+  ]
+}
