@@ -1,0 +1,68 @@
+{
+  "cases": 88,
+  "corrected_rim_pass": 9,
+  "direct_rim_pass": 0,
+  "fixed_cuff_lowest_peak_counts": {
+    "adaptive": 4,
+    "minimax": 2,
+    "profile": 3
+  },
+  "frames": 6336,
+  "matched_pass": 27,
+  "peak_corrected_error_um": 0.5435256575478828,
+  "physical_fit": "unqualified",
+  "selection": [
+    {
+      "challenge_best": "profile",
+      "challenge_pct": {
+        "adaptive": 42.490196877359224,
+        "minimax": 52.81276074152004,
+        "profile": 37.04940847236438
+      },
+      "physical_fit": "unqualified",
+      "regret_points": 15.76335226915566,
+      "selected": "minimax",
+      "shape": "slim",
+      "worst_training_pct": {
+        "adaptive": 87.2497363615259,
+        "minimax": 34.18530922434433,
+        "profile": 61.71845436033123
+      }
+    },
+    {
+      "challenge_best": "minimax",
+      "challenge_pct": {
+        "adaptive": 52.06278318059545,
+        "minimax": 48.33302361196479,
+        "profile": 53.33422780082
+      },
+      "physical_fit": "unqualified",
+      "regret_points": 0.0,
+      "selected": "minimax",
+      "shape": "regular",
+      "worst_training_pct": {
+        "adaptive": 72.29098238055711,
+        "minimax": 25.426914684492942,
+        "profile": 55.853885369996625
+      }
+    },
+    {
+      "challenge_best": "adaptive",
+      "challenge_pct": {
+        "adaptive": 19.41315023744352,
+        "minimax": 28.027731834555404,
+        "profile": 29.483020114503745
+      },
+      "physical_fit": "unqualified",
+      "regret_points": 8.614581597111883,
+      "selected": "minimax",
+      "shape": "full",
+      "worst_training_pct": {
+        "adaptive": 68.78921377387984,
+        "minimax": 56.08168216810947,
+        "profile": 79.1294955940699
+      }
+    }
+  ],
+  "worse_hoop_after_correction": 5
+}
