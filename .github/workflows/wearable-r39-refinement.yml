@@ -1,0 +1,82 @@
+name: Wearable R39 mass and solver refinement
+on:
+  push:
+    branches: ['research/wearable-r39-refinement-20261215']
+    paths:
+      - 'research/wearable-r39-refinement/*.py'
+      - '.github/workflows/wearable-r39-refinement.yml'
+permissions:
+  contents: read
+jobs:
+  refine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [slim-profile, slim-adaptive, slim-minimax, regular-profile, regular-adaptive, regular-minimax, full-profile, full-adaptive, full-minimax, refine]
+    env:
+      LANE: ${{ matrix.lane }}
+      ROOT: research/wearable-r39-refinement
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the source and analytic controls
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git ls-tree -r HEAD "$ROOT"
+          python3 --version
+          python3 -B -m unittest discover -s "$ROOT"
+          python3 -OB -m unittest discover -s "$ROOT"
+          out="$RUNNER_TEMP/r39"
+          mkdir "$out"
+          echo "$GITHUB_SHA" > "$out/source.txt"
+          sha=6eb56666156038edab80d118b171c75558c76b41
+          git fetch --depth 1 origin "$sha"
+          mkdir "$RUNNER_TEMP/pinned"
+          git archive "$sha" research/wearable-r21-matched-mass-20261210 research/native-blender-sew-plane-20261209 | tar -xf - -C "$RUNNER_TEMP/pinned"
+      - name: Verify the frozen 5.2.5 build
+        run: |
+          set -euo pipefail
+          sha=38ae3ee5b1e3bcf89e3f0c92253d7c10fb0a3075
+          git fetch --depth 1 origin "$sha"
+          git show "$sha:research/wearable-r23-runtime-spacing-20261210/acquire.py" > "$RUNNER_TEMP/acquire.py"
+          test "$(git hash-object "$RUNNER_TEMP/acquire.py")" = 3f608ec3c1db3d16ee4765734549dfeb8bfcfeeb
+          python3 "$RUNNER_TEMP/acquire.py" test
+          archive="$RUNNER_TEMP/blender-archive/blender-5.2.5-linux-x64.tar.xz"
+          python3 "$RUNNER_TEMP/acquire.py" acquire "$archive"
+          python3 "$RUNNER_TEMP/acquire.py" verify "$archive"
+          mkdir "$RUNNER_TEMP/blender"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/blender"
+          bin="$RUNNER_TEMP/blender/blender-5.2.5-linux-x64/blender"
+          test -x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+      - name: Solve and remeasure the native geometry
+        run: |
+          set -euo pipefail
+          blender --version
+          out="$RUNNER_TEMP/r39"
+          python3 -B "$ROOT/simulate.py" "$RUNNER_TEMP/pinned/research" "$LANE" "$out/raw"
+          python3 -B "$ROOT/measure.py" "$LANE" "$out/raw" > "$out/receipt.json"
+          python3 -OB "$ROOT/measure.py" "$LANE" "$out/raw" | cmp "$out/receipt.json" -
+          sha256sum "$out"/receipt.json "$out"/raw/*.bin
+          python3 - "$out/receipt.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as f:
+              r = json.load(f)
+          for row in r["results"].values():
+              del row["samples"]
+          print(json.dumps(r, indent=2))
+          PY
+      - name: Keep raw observations and replay evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r39-${{ matrix.lane }}
+          path: ${{ runner.temp }}/r39
+          if-no-files-found: warn
+          retention-days: 7
