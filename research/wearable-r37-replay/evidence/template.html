@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wearable Assembly Foundry · R37</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f3f1;color:#102e36;font:16px/1.5 -apple-system,"Segoe UI",Arial,"DejaVu Sans",sans-serif}
+main{max-width:980px;margin:auto;padding:32px 4vw 50px}header{border-bottom:1px solid #b6c8c8;padding-bottom:18px}
+h1,h2,p{margin:0 0 12px}h1{font-size:clamp(28px,5vw,47px);letter-spacing:-.05em;line-height:1.04}
+h2{font-size:23px;letter-spacing:-.035em;line-height:1.18}
+header small,.tag{font-weight:750;color:#136f70;letter-spacing:.1em;display:block;font-size:12px;margin:0 0 12px}
+small,.note{font-size:13px;color:#405c63}section{margin:24px 0;padding:24px;background:white;border-radius:12px;border:1px solid #d5e0dc}
+.flex{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+b{font-variant-numeric:tabular-nums}a{color:#006e73;text-underline-offset:3px}
+.key{display:flex;gap:10px 24px;flex-wrap:wrap;font-size:14px;font-weight:650}
+.key span{margin-right:8px}.on{color:#007165}.off{color:#a03919}svg{display:block;width:100%;height:auto}
+output{font-variant-numeric:tabular-nums;font-weight:650}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:14px 0}
+.stats div{border-top:2px solid #dae7e4;padding-top:8px;font-size:13px}
+.stats b{display:block;font-size:clamp(15px,3vw,25px);letter-spacing:-.03em}
+input{width:100%;accent-color:#05776f;margin:12px 0;cursor:pointer}
+button{background:white;border:1px solid #b5c9ca;border-radius:6px;color:#133b47;padding:8px 11px;font:inherit;font-size:13px;cursor:pointer}
+button:hover,button[aria-pressed=true]{color:white;background:#143d47}
+.choices{display:flex;flex-wrap:wrap;margin:-3px}.choices button{margin:3px}table{width:100%;font-size:14px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:right;border-bottom:1px solid #e1e9e9;padding:9px 5px}th:first-child,td:first-child{text-align:left}th{font-size:12px;color:#476167}
+td:last-child{font-weight:700;color:#006b5f}tr:last-child td{border-bottom:none}
+@media(max-width:580px){main{padding:24px 12px}section{padding:15px;margin:15px 0}.stats div{font-size:11px}.stats{gap:5px}
+th,td{font-size:12px;padding:9px 2px}.note{font-size:12px}.key{font-size:12px}button{padding:7px}}
+</style></head>
+<body><main><header>
+<small>WEARABLE ASSEMBLY FOUNDRY &nbsp; / &nbsp; R37 &nbsp; · &nbsp; 15 DEC 2026</small>
+<h1>Cloth response and clearance</h1>
+<p>Blender 5.2.5 LTS &nbsp;·&nbsp; Original synthetic fixtures &nbsp;·&nbsp; Five verified archives</p>
+</header>
+<section>
+<span class="tag">01 &nbsp; / &nbsp; MOVING SUPPORT</span>
+<h2>Hiding the support preserved motion</h2>
+<p>All 121 cloth vertices followed identical paths with visible, hidden and variable-opacity supports. Switching collision off let the cloth pass through it.</p>
+<div class="key"><span class="on">━ Collision on</span><span class="off">┄ Collision off</span><span>◯ 100 mm radius reference</span></div>
+<svg viewBox="0 0 660 289" role="img" aria-label="Measured cloth center row and circular reference in side view">
+<defs><pattern id="grid" width="82" height="82" patternUnits="userSpaceOnUse" x="2" y="46"><path d="M82 0H0V82" fill="none" stroke="#dce8e7"/></pattern>
+<clipPath id="crop"><rect width="660" height="261" rx="8"/></clipPath></defs>
+<g clip-path="url(#crop)"><rect width="660" height="261" fill="#f3f8f8"/><rect width="660" height="261" fill="url(#grid)"/>
+<circle id="support" r="164" fill="#bed2d9" stroke="#6b909e" stroke-width="2"/>
+<polyline id="on" stroke="#00796b" stroke-width="5" fill="none"/><polyline id="off" stroke="#bd4523" stroke-width="3.5" stroke-dasharray="9 6" fill="none"/>
+</g><g font-family="Arial, sans-serif" font-size="16" fill="#4a6870" text-anchor="middle">
+<text x="68" y="282">-160 mm</text><text x="330" y="282">0</text><text x="592" y="282">+160 mm</text></g></svg>
+<div class="flex"><label for="frame">Frame <output id="f"></output> / 72</label><span id="time" class="note"></span></div>
+<input aria-label="Frame" id="frame" type="range" min="1" max="72" value="36">
+<div class="choices"><button data-jump="1">Start</button><button data-jump="20">First penetration</button><button data-jump="36">Deepest penetration</button><button data-jump="43">Closest approach</button></div>
+<div class="stats" aria-live="polite">
+<div class="on">Gap · on<b id="g1"></b></div><div class="off">Gap · off<b id="g2"></b></div><div>Max strain · on<b id="s"></b></div></div>
+<p class="note">The side view projects the middle row onto the X–Z plane. Gaps use all 200 triangles in 3D. Negative values mean penetration. The sphere encloses the faceted collider. The view crops its lower portion.</p>
+<p>The smallest sampled gap with collision on was <b>6.69 mm</b>. Assuming linear motion between samples, the lower bound was <b>5.20 mm</b>. Peak absolute edge strain reached <b>20.18%</b>. No material limit was supplied.</p>
+</section>
+<section>
+<span class="tag">02 &nbsp; / &nbsp; STIFFNESS TRANSFER</span>
+<h2>The new calculation met the 5% target in all six fresh cases</h2>
+<p>The fixed setting missed every fresh case. The new calculation accounts for how load spreads through the grid and lets the sides move freely.</p>
+<div class="choices"><button id="new" aria-pressed="true">Fresh cases</button><button id="old" aria-pressed="false">Earlier cases</button></div>
+<table><thead><tr><th>Grid &amp; layout</th><th>Load<br>m/s²</th><th>Fixed<br>error</th><th>Truss<br>error</th></tr></thead><tbody id="rows"></tbody></table>
+<p class="note">Absolute relative error in area-averaged axial strain against the reference slope. X and Z denote uneven spacing. Earlier cases informed model selection. Fresh geometries and loads were frozen before the first solve.</p>
+</section>
+<section>
+<span class="tag">03 &nbsp; / &nbsp; LIMITS AND NEXT TEST</span>
+<h2>Where the evidence stops</h2>
+<p>Changing shear stiffness produced no measured response on the six triangulated configurations. Five quad groups responded, including the repeat. All six repeated quad traces matched exactly.</p>
+<p>The displacement-only test missed angular motion in the early damping case. The revised test checks angles and drift separately. The late checks passed in all four bending configurations.</p>
+<p>Next, replay an admitted articulated surface with mapped anchors. Verify clearance, attachment and strain against independently established material limits. These synthetic fixtures do not establish human fit or durability.</p>
+</section>
+<footer class="note"><a href="https://github.com/SemperSupra/stable-character-pipeline/pull/987">Draft implementation</a> &nbsp;·&nbsp; <a href="https://github.com/SemperSupra/stable-character-pipeline/actions/runs/49599264885">Four measurement jobs</a> &nbsp;·&nbsp; <a href="https://github.com/SemperSupra/stable-character-pipeline/actions/runs/49600765102">Moving support run</a></footer>
+</main><script>
+const data=__OBSERVATIONS__,el=id=>document.getElementById(id);
+function frame(n){
+ el('frame').value=n;el('f').textContent=n;el('time').textContent=((n-1)/24).toFixed(3)+' s at 24 fps';
+ const a=data.visible[n-1],b=data.disabled[n-1];
+ const x=v=>330+v*1.64,z=v=>387-v*1.64;
+ for(const [key,r] of [['on',a],['off',b]])el(key).setAttribute('points',r.line.map(p=>x(p[0])+','+z(p[1])).join(' '));
+ el('support').setAttribute('cx',x(a.center[0]));el('support').setAttribute('cy',z(a.center[1]));
+ el('g1').textContent=a.gap.toFixed(2)+' mm';el('g2').textContent=b.gap.toFixed(2)+' mm';el('s').textContent=a.strain.toFixed(2)+'%';
+ document.querySelectorAll('[data-jump]').forEach(k=>k.setAttribute('aria-pressed',+k.dataset.jump===n));
+}
+function table(group){
+ const body=el('rows');body.textContent="";
+ el('new').setAttribute('aria-pressed',group==='fresh');el('old').setAttribute('aria-pressed',group==='regression');
+ data.transfer[group+'_fixed'].forEach((a,i)=>{
+ const b=data.transfer[group+'_truss'][i],g=a.grid;
+ const title=g[0]+'×'+g[1]+' '+g[2]+(g[3]==='uniform'?'':' · '+g[3].toUpperCase());
+ const tr=body.insertRow();for(const text of [title,a.load_m_s2,(100*a.relative_error).toFixed(3)+'%',(100*b.relative_error).toFixed(3)+'%'])tr.insertCell().textContent=text;
+ });
+}
+el('frame').oninput=e=>frame(+e.target.value);
+document.querySelectorAll('[data-jump]').forEach(k=>k.onclick=()=>frame(+k.dataset.jump));
+el('new').onclick=()=>table('fresh');el('old').onclick=()=>table('regression');frame(36);table('fresh');
+</script></body></html>
