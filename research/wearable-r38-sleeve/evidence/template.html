@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>R38 · Which part of the sleeve follows the calf?</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f4ee;color:#163433;font:16px/1.53 system-ui,sans-serif}
+main{max-width:1020px;margin:auto;padding:28px 20px 50px}
+header{background:#123d3c;color:white;border-radius:20px;padding:32px}
+h1,h2,p{margin:0 0 .65em}h1{font-size:clamp(29px,4.4vw,47px);line-height:1.12;letter-spacing:-.04em;max-width:740px}
+h2{font-size:23px;line-height:1.18;letter-spacing:-.02em}h3{margin:0 0 6px;font-size:16px}
+.kicker{font-size:12px;letter-spacing:1.8px;font-weight:700;color:#9ae3cc}
+header p:last-child{margin:0;color:#d4ede5;max-width:760px}
+section{margin:15px 0;background:#fff;border:1px solid #d5dfd9;padding:24px;border-radius:17px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid section{margin:0}
+select{font:inherit;font-weight:600;display:block;width:100%;margin-top:5px;border:1px solid #80a39a;background:#fff;color:#154845;border-radius:8px;padding:9px}
+label,small,.note{font-size:14px;color:#49605f}
+.note{margin:8px 0 0}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:right;font-size:15px;padding:9px 5px;border-bottom:1px solid #dbe3e1}
+th{font-size:13px;font-weight:600;color:#49605f}th:first-child,td:first-child{text-align:left}
+#summary{background:#e5f4ed;padding:14px;border-radius:8px;margin:16px 0 8px}
+.caution{border-left:4px solid #be6331;padding-left:13px}
+svg{display:block;width:100%;height:auto;margin:14px 0 0}
+#frame{width:100%;accent-color:#147d70;margin:0}output{font-variant-numeric:tabular-nums;font-weight:bold}
+.pass{color:#076450}.miss{color:#a24520}.dot{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:50%}a{color:#0a665f}footer{font-size:14px}
+@media(max-width:640px){main{padding:10px}header,section{padding:16px}.grid{grid-template-columns:1fr}td,th{font-size:12px;padding:8px 2px}h2{font-size:20px}p{font-size:15px}.dot{margin-right:3px;width:7px;height:7px}}
+</style>
+<main>
+<header><p class="kicker">WEARABLE ASSEMBLY FOUNDRY &nbsp; / &nbsp; R38</p>
+<h1>Can the cuff follow the calf without overstretching the sleeve?</h1>
+<p>Tracking and stretch need separate tests. Compare 88 synthetic Blender 5.2.5 simulations at 72 frames each. No physical strain limit has been established.</p></header>
+<section>
+<h2>Move the expansion and compare the cuts</h2>
+<p>A uniform sleeve adds 6 mm of radial room at each of 11 rings. The shape-based cut moves more room to the broadest region. The two-motion cut maximizes the smallest static gap over the first two motions. All three use a 66 mm sum across rings.</p>
+<div class="grid">
+<label>Calf geometry<select id="shape"><option value="slim">Slim</option><option value="regular">Regular</option><option value="full" selected>Full</option></select></label>
+<label>Expansion location<select id="motion"><option value="on">Original calf bulge</option><option value="shift" selected>Lower · ring 2</option><option value="challenge">Unseen by the optimizer · ring 4</option></select></label>
+</div>
+<p id="summary" aria-live="polite"></p>
+<label>Comparison<select id="group"><option value="match">All cuts with the corrected cuff</option><option value="fit">Fixed, direct and corrected cuffs</option></select></label>
+<table><thead><tr><th>Cut and cuff</th><th>Peak hoop<br>strain</th><th>Min gap<br>mm</th><th>Cuff error<br>µm</th></tr></thead><tbody id="rows"></tbody></table>
+<p class="note">Hoop strain is the largest absolute relative change in any circumferential edge from its initial 3D length. Cuff error measures distance to a rotating reference. Green means under 10 µm. Gap is the minimum signed radial clearance across triangle interiors at sampled frames.</p>
+</section>
+<section>
+<h2>Follow the motion frame by frame</h2>
+<p class="note">The first pulse expands by 6 mm and the second by 8 mm. Each line uses the color of its row above. The vertical scale is peak absolute hoop strain per frame, in percent.</p>
+<svg id="plot" viewBox="0 0 650 240" role="img" aria-label="Measured hoop strain over 72 frames for the selected combinations"></svg>
+<label for="frame">Frame <output id="f"></output> of 72 · 24 frames per second</label>
+<input id="frame" type="range" min="1" max="72" value="55">
+<p id="detail"></p>
+</section>
+<div class="grid">
+<section><h2>Why the fitter must know the motion</h2>
+<p id="budget"></p>
+<p class="caution">If the 8 mm peak can occur at any ring, zero static overlap needs at least 88 mm summed across rings. With 66 mm, at least one ring has only 6 mm or less. That is a bound for rigid geometry. Cloth can deform.</p></section>
+<section><h2>What would make the strain acceptable?</h2>
+<p>That requires a separate material criterion. In four published knit measurements, retaining wale and course direction reduced mean absolute load error from 1.724 N to 0.164 N. One case got worse.</p>
+<p class="caution">A measured force at an imposed extension gives no allowable strain for this sleeve. Test a matched swatch through loading and unloading before assigning physical parameters.</p></section>
+</div>
+<section>
+<h2>Checks that changed the decision</h2>
+<p><strong>Cut geometry.</strong> The full shape-based cut kept the same net panel area and matching seam partners. Going from one panel to twelve cut the largest geometric extension from 70.95% to 2.47%. These are separate flat-pattern estimates. The native solves began with a preformed shell.</p>
+<p><strong>Contact.</strong> Disabling collision produced 190 negative frames. Of these, 185 exceeded the nominal polygon approximation band. Changing every quad diagonal reversed one sign. Preserve the evaluated triangles with the measurement.</p>
+<p><strong>Attachment.</strong> The regular cuff stayed fixed in world coordinates while its moving reference traveled up to 4.60 mm away. The extension tests direct rotation and a correction inferred at solver quality 12. Recheck after any clock, solver or mesh change.</p>
+<p class="note">No human scan, sewn assembly, pressure measurement or two-way tissue coupling. Each reported result applies to this fixture and the sampled times only.</p>
+</section>
+<footer>Data embedded for offline use. &nbsp; <a href="https://github.com/SemperSupra/stable-character-pipeline/pull/988">Source and replay</a> · <a href="https://github.com/SemperSupra/stable-character-pipeline/actions/runs/49612711825">Original 16</a> · <a href="https://github.com/SemperSupra/stable-character-pipeline/actions/runs/49613804442">Extension 45</a> · <a href="https://github.com/SemperSupra/stable-character-pipeline/actions/runs/49614816365">Matched 27</a> · <a href="https://doi.org/10.3993/jfbim03141">Knit measurements</a></footer>
+</main>
+<script>
+const data=__DATA__, el=id=>document.getElementById(id);
+const trials=[['profile','fixed','Uniform · fixed','#536b91'],['adaptive','fixed','Shape · fixed','#a46215'],['minimax','fixed','Two-motion · fixed','#84619e'],['minimax','follow','Two-motion · direct','#c84630'],['minimax','corrected','Two-motion · corrected','#087c68']];
+function draw(){
+ const shape=el('shape').value,m=el('motion').value, i=+el('frame').value-1;
+ const mode=el('group').value;
+ const defs=mode==='fit'?trials:[['profile','corrected','Uniform','#536b91'],['adaptive','corrected','Shape-based','#a46215'],trials[4]];
+ const rs=defs.map(d=>data.rows[[mode,shape,d[0],m,d[1]].join('-')]);
+ const last=rs[rs.length-1];
+ el('rows').innerHTML=rs.map((r,j)=>'<tr><td><span class="dot" style="background:'+defs[j][3]+'"></span>'+defs[j][2]+'</td><td>'+r.hoop.toFixed(2)+'%</td><td>'+r.gap.toFixed(2)+'</td><td class="'+(r.tracking_pass?'pass':'miss')+'">'+r.tracking_um.toFixed(2)+'</td></tr>').join('');
+ if(mode==='fit'){
+ const diff=rs[4].hoop-rs[3].hoop;
+ el('summary').textContent='Correcting the moving cuff changes peak tracking error from '+rs[3].tracking_um.toFixed(2)+' to '+rs[4].tracking_um.toFixed(2)+' µm. Peak hoop strain '+(diff>0?'rises':'falls')+' by '+Math.abs(diff).toFixed(2)+' percentage points.';
+ }else{
+ const result=data.selection.find(x=>x.shape===shape);
+ const labels={profile:"uniform",adaptive:"shape-based",minimax:"two-motion"};
+ el('summary').textContent='Over the original and lower expansions, the '+labels[result.selected]+' cut has the smallest worst hoop strain. '+(result.regret_points===0?'It also gives the lowest peak at ring 4.':'At ring 4 it finishes '+result.regret_points.toFixed(2)+' percentage points above the best result there ('+labels[result.challenge_best]+').');
+ }
+ const a=data.fits.find(a=>a.shape===shape);
+ el('budget').textContent='The best static gap across both fitted motions for this shape is +'+a.best_gap_mm.toFixed(2)+' mm. Moving the peak to ring 4 gives '+a.station4_gap_mm.toFixed(2)+' mm at rest before the cloth solver intervenes.';
+ const top=Math.max(20,20*Math.ceil(Math.max.apply(null,rs.map(r=>r.hoop))/20));
+ const x=j=>49+j*8.15,y=z=>205-184*z/top;
+ let svg='';
+ for(let t=0;t<=4;t++){
+  let h=y(top*t/4);
+  svg+='<path d="M49 '+h+'H629" stroke="#dbe4e0"/><text x="39" text-anchor="end" y="'+(h+5)+'" font-size="17" fill="#46625d">'+top*t/4+'</text>';
+ }
+ for(let f of [1,19,37,55,72])svg+='<text x="'+x(f-1)+'" y="229" text-anchor="middle" font-size="17" fill="#46625d">'+f+'</text>';
+ svg+='<path d="M'+x(i)+' 12V206" stroke="#153834" stroke-width="1.5" stroke-dasharray="4,3"/>';
+ rs.forEach((r,j)=>{svg+='<polyline stroke="'+defs[j][3]+'" stroke-width="2.4" points="'+r.history.map((v,k)=>x(k)+','+y(v[0])).join(' ')+'" fill="none"/><circle cx="'+x(i)+'" cy="'+y(r.history[i][0])+'" r="4" fill="'+defs[j][3]+'"/>'});
+ el('plot').innerHTML=svg;el('f').textContent=i+1;
+ let vals=last.history[i];el('detail').textContent='Two-motion cut with corrected cuff at this frame · '+vals[0].toFixed(2)+'% hoop strain · '+vals[1].toFixed(3)+' mm minimum gap.';
+}
+for(let id of ['shape','motion','frame','group'])el(id).addEventListener('input',draw);
+draw()
+</script></html>

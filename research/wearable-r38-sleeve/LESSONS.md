@@ -1,0 +1,24 @@
+# Decisions to reuse from the sleeve experiments
+
+Read [the evidence index](evidence/index.json) and rerun the checks before carrying any numeric result into another solver, shape, clock or material. The rules below identify what has to be measured. The numeric examples are regression fixtures.
+
+| Decision | Counterexample to retain | Where it is checked | When to revisit |
+|---|---|---|---|
+| Keep visual state separate from force and contact. | R37 had identical coordinates across three opacity treatments. Removing collisions changed the result. | [R37 moving panel](../wearable-r37-replay/integration/drape.py) | New renderer, layer, collision mask or solver. |
+| Require a local distortion measurement for each cut. | One full adaptive panel matched its sewing partner and preserved net area. Its worst principal extension was 70.95%. Twelve equal gores reduced it to 2.47%. Seam-to-shell strain remained a separate quantity. | [Independent triangle Jacobians](test_pattern.py) | New seam, panel count, grain direction or reference metric. No sewn rest state has been validated here. |
+| Carry material point IDs as well as coordinates. | The regular adaptive cuff held still while its rotating target moved up to 4.598 mm away. A circular silhouette hid this. | [Hostile angular permutation](test_observe.py) and [tracking audit](evidence/sensitivity.py) | Rotation, remeshing, skinning, cuff offsets, clock alignment or anchor changes. |
+| Test the measured target, even when commands match. | Direct keying missed 10 µm in 9/9 cases. A fitted angular correction passed the same 9, with worse peak hoop strain in 5. | [Command model](robust/experiment.py) and [raw replay](evidence/regressions.py) | Any change from solver quality 12, Blender 5.2.5, 24 fps, this time step, waveform or pin treatment. |
+| Evaluate the face interior at support-radius knots and preserve the triangles. | A 1 mm interior overlap survived positive edge checks and 19 mm vertex clearance. Alternate diagonals switched one measured sign in the 16 original solves. | [Analytical controls](test_clearance.py) and [sensitivity](evidence/sensitivity.py) | New triangulation or collision surface. Require interval checks for between-frame claims. |
+| State the movement set before selecting a fit. | A full calf with a lower bulge reversed the initial adaptive advantage. At 66 mm summed ease, an unknown 8 mm peak anywhere has a best static gap of −2 mm. | [Exact subset certificates](robust/test_fit.py) and [selection isolation](evidence/test_selection.py) | New motion, shape distribution, objective, deformation or allowance budget. |
+| Store direction, test protocol and recovery independently. | A directional model won 3/4 interpolations. S1 course had 0.480 N error versus 0.1325 N pooled. Imposed extension supplies no allowable strain. | [Material notes](MATERIAL.md) and [test cases](test_material.py) | New swatch, loading path, bias angle, thickness, preconditioning or cycle history. |
+
+## Sources and limits of transfer
+
+- **English.** [Pietroni et al., Computational Pattern Making from 3D Garment Models](https://arxiv.org/abs/2202.10272) motivated a separate distortion check alongside seam constraints. The equal-gore construction here is original. See [the material record](MATERIAL.md) for two independent knit datasets and attribution.
+- **German.** [TU Dresden, Entwicklung eines elastischen Beinmodells zur Produktoptimierung](https://tu-dresden.de/ing/maschinenwesen/itm/mt/forschung/igf-entwicklung-eines-elastischen-beinmodells-zur-produktoptimierung?set_language=de) motivates a dynamic leg reference. This project description supplies no validated performance data for this model.
+- **Japanese.** [J-STAGE, 1985 clothing experiment](https://www.jstage.jst.go.jp/article/senshoshi1960/26/3/26_3_107/_pdf#page=1) distinguishes ゆとり量 (ease), 伸び (extension) and ずれ (relative displacement). Those descriptors motivate separate observables. The experiment does not validate our geometry.
+- **Chinese.** [纺织学报, September 2025 contents](https://www.fzxb.org.cn/fileup/0253-9721/COVER/20251112172000_directoryfile_cn.pdf) yielded leads on off-axis knit deformation and cutting. Excluded from the model and evidence counts pending full primary review.
+
+## How to change a conclusion
+
+Preserve the indexed captures. Supply a separate design, explicit counterexample and raw observations. Compare against both the existing numerical result and its failure case. If the result reverses, narrow the claim or replace the selection rule with a versioned correction. Do not silently relax the 10 µm check or convert a missing material limit into a pass. Update the [owning experiment record](https://github.com/SemperSupra/stable-character-pipeline/issues/650) with the revision, decision and reproducible evidence.
