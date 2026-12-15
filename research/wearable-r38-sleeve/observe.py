@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import clearance
 import design
+from robust import experiment
 import pattern
 
 sys.path.append(str(Path(__file__).resolve().parent.parent/"wearable-r37-replay"))
@@ -31,8 +32,8 @@ def setup(data, case, version):
             and identical(data["blender"],version), "version or case")
     require(data["fps"]==24 and close(data["units_m"],1.) and vector(data["gravity"],3)
             and math.dist(data["gravity"],(0,0,-9.81))<TOL, "clock, axes or scale")
-    v,faces,pins = pattern.sleeve(case["shape"],case["method"])
-    body = design.support(design.body(case,1))[1]
+    v,faces,pins = experiment.shell(case)
+    body = design.support(experiment.surface(case,1))[1]
     require(identical(data["faces"],faces) and identical(data["support_faces"],body)
             and identical(data["pins"],pins), "unbound ordered geometry")
     p = data["settings"]
@@ -47,7 +48,7 @@ def setup(data, case, version):
 
 
 def check_skin(case, frame, skin):
-    profile = design.body(case, frame)
+    profile = experiment.surface(case, frame)
     require(len(skin)==len(profile)*48 and all(vector(p,3) for p in skin), "support census")
     # Independent material-coordinate check catches a phase/rotation swap even
     # when radius and the visible silhouette do not change.
@@ -74,8 +75,13 @@ def summarize(case, data, version):
         require(len(points)==len(v) and all(vector(x,3) for x in points), "cloth census")
         if f==1:
             require(max(map(math.dist,points,v))<TOL, "changed rest geometry")
-        drift = max(math.dist(points[i],v[i]) for i in pins)
-        require(drift<1e-5, "detached rim")
+        world = experiment.error(points,v,pins,0.)
+        local = experiment.error(points,v,pins,theta)
+        drift = local if case.get("rim") in ("follow","corrected") else world
+        # The two moving boundary trials are measurements. Preserve failures
+        # against the same 10 µm criterion and report them per case.
+        if case.get("rim") not in ("follow","corrected"):
+            require(drift<1e-5, "detached rim")
         triangle_check(faces,r["triangles"])
         measure = clearance.measure(points,r["triangles"],profile)
         # Compare indexed material points, even when the sleeve has no contact.
@@ -89,6 +95,8 @@ def summarize(case, data, version):
             strain[direction] = [min(eps),max(eps)]
         rows.append(dict(frame=f, pin_m=drift, migration_m=vertical, rotation_rad=mismatch,
                          strain=strain, skin_error_m=error, **measure))
+        if "rim" in case:
+            rows[-1].update(world_rim_m=world, rotating_rim_m=local)
     worst = min(rows,key=lambda x:x["gap_m"])
     return dict(case=case, minimum_gap_m=worst["gap_m"], worst_frame=worst["frame"],
                 worst_face=worst["triangle"], first_negative=next(
@@ -105,8 +113,8 @@ def summarize(case, data, version):
                 samples=rows)
 
 
-def replay(shape, directory, version):
-    cases = design.plan(shape)
+def replay(shape, directory, version, extended=False):
+    cases = experiment.cases(shape) if extended else design.plan(shape)
     require(sorted(x.name for x in directory.iterdir())==sorted(c["id"]+".json" for c in cases),
             "missing or extra case")
     digests, results, histories = {}, {}, {}
@@ -116,11 +124,16 @@ def replay(shape, directory, version):
         digests[key] = hashlib.sha256(payload).hexdigest()
         data = json.loads(payload,object_pairs_hook=unique)
         results[key] = summarize(c,data,version)
-        histories[c["method"]+"-"+c["variant"]] = [r["xyz"] for r in data["frames"]]
+        if extended:
+            results[key]["rotating_pin_pass"] = max(
+                r["rotating_rim_m"] for r in results[key]["samples"]) < 1e-5
+        suffix = "-"+c["rim"] if extended else ""
+        histories[c["method"]+"-"+c["variant"]+suffix] = [r["xyz"] for r in data["frames"]]
     def delta(a,b):
         return max(math.dist(x,y) for f,g in zip(histories[a],histories[b]) for x,y in zip(f,g))
-    compare = dict(collision_delta_m=delta("profile-on","profile-off"))
-    if shape=="regular":
+    compare = (experiment.comparisons(delta) if extended else
+               dict(collision_delta_m=delta("profile-on","profile-off")))
+    if not extended and shape=="regular":
         compare.update(repeat_delta_m=delta("adaptive-on","adaptive-repeat"),
                        twist_delta_m=delta("adaptive-on","adaptive-still"))
     return dict(schema="sleeve-observations/1", blender=version, shape=shape, sha256=digests,
@@ -133,6 +146,7 @@ if __name__=="__main__":
     cli.add_argument("shape",choices=design.SHAPES)
     cli.add_argument("directory",type=Path)
     cli.add_argument("--compatibility",action="store_true")
+    cli.add_argument("--fit",action="store_true",help="verify the 15-case extension instead")
     args = cli.parse_args()
     version = [4,3,2] if args.compatibility else [5,2,5]
-    print(json.dumps(replay(args.shape,args.directory,version),sort_keys=True,allow_nan=False))
+    print(json.dumps(replay(args.shape,args.directory,version,args.fit),sort_keys=True,allow_nan=False))

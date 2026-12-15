@@ -8,15 +8,17 @@ import bpy
 root, shape, identity, dest = sys.argv[sys.argv.index("--")+1:]
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(root)/"native-blender-sew-plane-20261209")]
 import design
+from robust import experiment
 import pattern
 import screen
 
-case, = [c for c in design.plan(shape) if c["id"] == identity]
+plan = experiment.cases if identity.startswith("fit-") else design.plan
+case, = [c for c in plan(shape) if c["id"] == identity]
 scene = screen.fresh((0., 0., -9.81), 72)
 scene.unit_settings.system = "METRIC"
 scene.unit_settings.scale_length = 1.
-rest, faces = design.support(design.body(case, 1))
-peak, _ = design.support(design.body(case, 55))
+rest, faces = design.support(experiment.surface(case, 1))
+peak, _ = design.support(experiment.surface(case, 55))
 body = screen.mesh_object("Pulsing surface", rest, faces)
 body.shape_key_add(name="Basis")
 key = body.shape_key_add(name="Pulse")
@@ -31,8 +33,15 @@ body.modifiers.new("Surface", "COLLISION")
 body.collision.thickness_outer = .0015
 body.select_set(False)
 scene.frame_set(1)
-v, q, pins = pattern.sleeve(shape, case["method"])
+v, q, pins = experiment.shell(case)
 cloth = screen.mesh_object("Sleeve",v,q)
+if case.get("rim") in ("follow","corrected"):
+    # Blender transforms pin targets through the cloth object frame. Evaluate
+    # world coordinates after the solve and verify them against support rotation.
+    for f, angle in enumerate(experiment.commands(case),1):
+        cloth.rotation_euler.z = angle
+        cloth.keyframe_insert(data_path="rotation_euler", frame=f)
+    scene.frame_set(1)
 group = cloth.vertex_groups.new(name="Upper rim")
 group.add(pins,1.,"REPLACE")
 mod = screen.cloth(cloth,12,False,0.,case["variant"] != "off",72)

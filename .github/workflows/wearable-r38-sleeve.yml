@@ -1,9 +1,10 @@
-name: Wearable R38 sleeve comparison
+name: Wearable R38 sleeve motion and cuff comparison
 on:
   push:
     branches: ['research/wearable-r38-sleeve-20261215']
     paths:
       - 'research/wearable-r38-sleeve/*.py'
+      - 'research/wearable-r38-sleeve/robust/*.py'
       - '.github/workflows/wearable-r38-sleeve.yml'
 permissions:
   contents: read
@@ -37,6 +38,7 @@ jobs:
           echo "$GITHUB_SHA" > "$out/source.txt"
           python3 -B "$ROOT/material.py" > "$out/material.json"
           python3 -B "$ROOT/pattern.py" --export "$SHAPE" adaptive > "$out/panel.json"
+          python3 -B "$ROOT/robust/fit.py" > "$out/fit.json"
           sha=6eb56666156038edab80d118b171c75558c76b41
           git fetch --depth 1 origin "$sha"
           mkdir "$RUNNER_TEMP/pinned"
@@ -62,9 +64,9 @@ jobs:
           set -euo pipefail
           blender --version
           out="$RUNNER_TEMP/r38"
-          python3 -B "$ROOT/simulate.py" "$RUNNER_TEMP/pinned/research" "$SHAPE" "$out/raw"
-          python3 -B "$ROOT/observe.py" "$SHAPE" "$out/raw" > "$out/receipt.json"
-          python3 -OB "$ROOT/observe.py" "$SHAPE" "$out/raw" | cmp "$out/receipt.json" -
+          python3 -B "$ROOT/simulate.py" "$RUNNER_TEMP/pinned/research" "$SHAPE" "$out/raw" --fit
+          python3 -B "$ROOT/observe.py" "$SHAPE" "$out/raw" --fit > "$out/receipt.json"
+          python3 -OB "$ROOT/observe.py" "$SHAPE" "$out/raw" --fit | cmp "$out/receipt.json" -
           sha256sum "$out"/*.json "$out"/raw/*.json
           python3 - "$out/receipt.json" <<'PY'
           import json, sys
@@ -78,7 +80,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: r38-${{ matrix.shape }}
+          name: fit-${{ matrix.shape }}
           path: ${{ runner.temp }}/r38
           if-no-files-found: warn
           retention-days: 7

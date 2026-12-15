@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import hashlib
 import design
+from robust import experiment
 
 HERE = Path(__file__).resolve().parent
 
@@ -27,8 +28,10 @@ if __name__ == "__main__":
     p.add_argument("root",type=Path,help="frozen R21 research directory")
     p.add_argument("shape",choices=design.SHAPES)
     p.add_argument("out",type=Path,help="fresh raw directory")
+    p.add_argument("--fit",action="store_true",help="run the 15-case extension instead")
     args = p.parse_args()
+    plan = experiment.cases if args.fit else design.plan
     verify(args.root)
     args.out.mkdir(parents=True,exist_ok=False)
     with ThreadPoolExecutor(max_workers=2) as pool:
-        list(pool.map(lambda c: capture(args.root.resolve(),c,args.out.resolve()),design.plan(args.shape)))
+        list(pool.map(lambda c: capture(args.root.resolve(),c,args.out.resolve()),plan(args.shape)))
