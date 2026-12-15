@@ -33,7 +33,7 @@ body.modifiers.new("Surface", "COLLISION")
 body.collision.thickness_outer = .0015
 body.select_set(False)
 scene.frame_set(1)
-v, q, pins = grid.mesh(case)
+v, q, pins = factors.mesh(case)
 cloth = screen.mesh_object("Sleeve",v,q)
 if case.get("rim") in ("direct","corrected"):
     # Blender transforms pin targets through the cloth object frame. Evaluate
@@ -46,7 +46,7 @@ group = cloth.vertex_groups.new(name="Upper rim")
 group.add(pins,1.,"REPLACE")
 mod = screen.cloth(cloth,case["quality"],False,0.,case["variant"] != "off",72)
 p, collision = mod.settings, mod.collision_settings
-p.mass = grid.mass(case)
+p.mass = factors.mass(case)
 p.vertex_group_mass = group.name
 collision.distance_min = .0015
 collision.collision_quality = case.get("contact_iterations",5)

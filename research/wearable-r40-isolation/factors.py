@@ -12,9 +12,47 @@ CELLS = [(s,m,n,q) for s,m in (("regular","profile"),("full","adaptive"))
 LANES = {f"{s}-{m}-{n}-{q}"+("-"+p if p else ""):(s,m,n,q,p)
          for s,m,n,q in CELLS for p in (("00","01","10","11") if n==3 else ("",))}
 ALL_LANES = list(LANES)
+RELIEF = [f"relief-{n}-{q}" for n in (1,2,3) for q in (12,24)]
+AVAILABLE = ALL_LANES + RELIEF
+# Rest apothem allowances in mm. Keep the 66 mm station sum and both ends.
+EASE = (6,5,5,7.5,9,7.5,5,5,5,5,6)
+
+
+def mesh(c):
+    points, faces, pins = grid.mesh(c)
+    if not c.get("panel"):
+        return points, faces, pins
+    require(c["panel"]=="relief" and c["shape"]=="regular" and c["method"]=="profile","panel")
+    # Interpolate apothems along z. Scale each complete chord, including
+    # subdivision vertices, without rounding it into a circular arc.
+    n=c["mesh"]
+    base=[r+.006 for z,r in experiment.surface(c,1)[2:-2]]
+    result=[]
+    for i,(x,y,z) in enumerate(points):
+        row=i//(24*n)
+        j=min(row//n,9)
+        t=(row-j*n)/n
+        rest=base[j]*(1-t)+base[j+1]*t
+        delta=((EASE[j]-6)*(1-t)+(EASE[j+1]-6)*t)*.001
+        scale=1+delta/rest
+        result.append((x*scale,y*scale,z))
+    return result,faces,pins
+
+
+def mass(c):
+    if not c.get("panel"):
+        return grid.mass(c)
+    require(c["mass"]=="total","relief mass convention")
+    v,q,_=mesh(c)
+    return grid.RHO*grid.area(v,q)/len(v)
 
 
 def plan(lane):
+    if lane in RELIEF:
+        _,n,q=lane.split("-")
+        return [dict(id=f"{lane}-{b}",shape="regular",method="profile",mesh=int(n),quality=int(q),
+                     mass="total",rim="direct" if q=="24" else "corrected",
+                     variant="challenge",forces=b,panel="relief") for b in ("000","010","111")]
     require(lane in LANES, "lane")
     s,m,n,q,p = LANES[lane]
     return [dict(id=f"{s}-{m}-{n}-{q}-{b}",shape=s,method=m,mesh=n,quality=q,

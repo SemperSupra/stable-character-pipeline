@@ -21,7 +21,7 @@ def header(h,c,version):
         require(h["build"]=="5f2fd03c4701","build mismatch")
     require(h["use_gravity"] is True and h["fps"]==24 and close(h["units_m"],1.) and vector(h["gravity"],3)
             and math.dist(h["gravity"],factors.gravity(c))<1e-6,"clock or units")
-    base,faces,pins=grid.mesh(c)
+    base,faces,pins=factors.mesh(c)
     require(identical(h["faces"],faces) and identical(h["pins"],pins)
             and identical(h["support_faces"],design.support(experiment.surface(c,1))[1]),"topology")
     require(h["collision"] is True and h["collider"] is True
@@ -33,7 +33,7 @@ def header(h,c,version):
             for k,v in (("tension",15),("compression",15),("bending",.3),("shear",5))),"solver")
     label,desc,lo,hi=h["mass_property"]
     require("vertex" in (label+" "+desc).lower() and "mass" in (label+" "+desc).lower()
-            and lo<=grid.mass(c)<=hi and close(p["mass"],grid.mass(c),grid.mass(c)*1e-6),"vertex mass")
+            and lo<=factors.mass(c)<=hi and close(p["mass"],factors.mass(c),factors.mass(c)*1e-6),"vertex mass")
     return base,faces,pins
 
 
@@ -88,7 +88,7 @@ def replay(lane,root,version):
 
 if __name__=="__main__":
     cli=argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("lane",choices=factors.ALL_LANES)
+    cli.add_argument("lane",choices=factors.AVAILABLE)
     cli.add_argument("directory",type=Path)
     cli.add_argument("--compatibility",action="store_true")
     args=cli.parse_args()
