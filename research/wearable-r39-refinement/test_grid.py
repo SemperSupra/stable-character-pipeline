@@ -57,3 +57,13 @@ class RefinementTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             measure.points(io.BytesIO(b"x"*11),1)
         self.assertEqual(measure.triangles([(0,1,2,3)],b"\1"),[(0,1,3),(1,2,3)])
+
+    def test_only_quality24_direct(self):
+        rows=[c for lane in grid.LANES for c in grid.plan("direct-"+lane)]
+        self.assertEqual(len({c["id"] for c in rows}),19)
+        for c in rows:
+            same={**c,"rim":"corrected","id":c["id"].removeprefix("direct-")}
+            self.assertEqual(c["quality"],24)
+            self.assertEqual(grid.mesh(c),grid.mesh(same))
+            self.assertEqual(grid.mass(c),grid.mass(same))
+            self.assertEqual(list(grid.commands(c)),[grid.design.rotation(c,f) for f in range(1,73)])

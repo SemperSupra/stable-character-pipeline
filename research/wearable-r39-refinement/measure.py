@@ -110,7 +110,7 @@ def replay(lane,root,version):
 
 if __name__=="__main__":
     cli=argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("lane",choices=grid.LANES)
+    cli.add_argument("lane",choices=grid.ALL_LANES)
     cli.add_argument("directory",type=Path)
     cli.add_argument("--compatibility",action="store_true")
     args=cli.parse_args()

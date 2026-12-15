@@ -34,7 +34,7 @@ body.select_set(False)
 scene.frame_set(1)
 v, q, pins = grid.mesh(case)
 cloth = screen.mesh_object("Sleeve",v,q)
-if case.get("rim") in ("follow","corrected"):
+if case.get("rim") in ("direct","corrected"):
     # Blender transforms pin targets through the cloth object frame. Evaluate
     # world coordinates after the solve and verify them against support rotation.
     for f, angle in enumerate(grid.commands(case),1):

@@ -25,7 +25,7 @@ def capture(root, lane, case, out):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root",type=Path,help="frozen R21 research directory")
-    p.add_argument("lane",choices=grid.LANES)
+    p.add_argument("lane",choices=grid.ALL_LANES)
     p.add_argument("out",type=Path,help="fresh raw directory")
     args = p.parse_args()
     verify(args.root)

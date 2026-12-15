@@ -2,9 +2,12 @@
 from pathlib import Path
 import math
 import sys
-sys.path.insert(1,str(Path(__file__).resolve().parents[1]/"wearable-r38-sleeve"))
+# R38's standalone fitter also edits sys.path. Restore our runner precedence.
+_here = Path(__file__).resolve().parent
+sys.path.insert(0,str(_here.parent/"wearable-r38-sleeve"))
 import design
 from robust import experiment
+sys.path.insert(0,str(_here))
 
 LANES = [s+"-"+m for s in design.SHAPES for m in experiment.CUTS]+["refine"]
 TOL = 1e-6
@@ -16,6 +19,10 @@ def require(ok, label):
 
 
 def plan(lane):
+    if lane.startswith("direct-"):
+        # Independent command control, frozen original observations stay intact.
+        return [dict(c,id="direct-"+c["id"],rim="direct")
+                for c in plan(lane.removeprefix("direct-")) if c["quality"]==24]
     require(lane in LANES, "lane")
     if lane=="refine":
         shape,method = "regular","profile"
@@ -80,5 +87,8 @@ def commands(c):
     q=c["quality"]
     prior=0.
     for f in range(1,73):
-        prior=(q*design.rotation(c,f)+prior)/(q+1)
+        target=design.rotation(c,f)
+        prior=target if c["rim"]=="direct" else (q*target+prior)/(q+1)
         yield prior
+
+ALL_LANES = LANES + ["direct-"+lane for lane in LANES]
