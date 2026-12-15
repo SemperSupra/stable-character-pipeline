@@ -29,8 +29,9 @@ if __name__ == "__main__":
     p.add_argument("shape",choices=design.SHAPES)
     p.add_argument("out",type=Path,help="fresh raw directory")
     p.add_argument("--fit",action="store_true",help="run the 15-case extension instead")
+    p.add_argument("--match",action="store_true",help="compare corrected cuffs on all three cuts")
     args = p.parse_args()
-    plan = experiment.cases if args.fit else design.plan
+    plan = experiment.plan(args.fit, args.match)
     verify(args.root)
     args.out.mkdir(parents=True,exist_ok=False)
     with ThreadPoolExecutor(max_workers=2) as pool:

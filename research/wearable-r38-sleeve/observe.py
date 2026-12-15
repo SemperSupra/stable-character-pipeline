@@ -113,8 +113,9 @@ def summarize(case, data, version):
                 samples=rows)
 
 
-def replay(shape, directory, version, extended=False):
-    cases = experiment.cases(shape) if extended else design.plan(shape)
+def replay(shape, directory, version, extended=False, matched=False):
+    cases = experiment.plan(extended,matched)(shape)
+    extended = extended or matched
     require(sorted(x.name for x in directory.iterdir())==sorted(c["id"]+".json" for c in cases),
             "missing or extra case")
     digests, results, histories = {}, {}, {}
@@ -131,8 +132,13 @@ def replay(shape, directory, version, extended=False):
         histories[c["method"]+"-"+c["variant"]+suffix] = [r["xyz"] for r in data["frames"]]
     def delta(a,b):
         return max(math.dist(x,y) for f,g in zip(histories[a],histories[b]) for x,y in zip(f,g))
-    compare = (experiment.comparisons(delta) if extended else
-               dict(collision_delta_m=delta("profile-on","profile-off")))
+    if matched:
+        compare = {v+"_profile_adaptive_m":delta(f"profile-{v}-corrected",
+                    f"adaptive-{v}-corrected") for v in experiment.MOTIONS}
+    elif extended:
+        compare = experiment.comparisons(delta)
+    else:
+        compare = dict(collision_delta_m=delta("profile-on","profile-off"))
     if not extended and shape=="regular":
         compare.update(repeat_delta_m=delta("adaptive-on","adaptive-repeat"),
                        twist_delta_m=delta("adaptive-on","adaptive-still"))
@@ -147,6 +153,7 @@ if __name__=="__main__":
     cli.add_argument("directory",type=Path)
     cli.add_argument("--compatibility",action="store_true")
     cli.add_argument("--fit",action="store_true",help="verify the 15-case extension instead")
+    cli.add_argument("--match",action="store_true",help="verify the matched comparison")
     args = cli.parse_args()
     version = [4,3,2] if args.compatibility else [5,2,5]
-    print(json.dumps(replay(args.shape,args.directory,version,args.fit),sort_keys=True,allow_nan=False))
+    print(json.dumps(replay(args.shape,args.directory,version,args.fit,args.match),sort_keys=True,allow_nan=False))

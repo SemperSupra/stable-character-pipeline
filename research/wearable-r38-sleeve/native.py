@@ -12,7 +12,7 @@ from robust import experiment
 import pattern
 import screen
 
-plan = experiment.cases if identity.startswith("fit-") else design.plan
+plan = experiment.plan(identity.startswith("fit-"), identity.startswith("match-"))
 case, = [c for c in plan(shape) if c["id"] == identity]
 scene = screen.fresh((0., 0., -9.81), 72)
 scene.unit_settings.system = "METRIC"

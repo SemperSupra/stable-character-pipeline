@@ -1,4 +1,4 @@
-name: Wearable R38 sleeve motion and cuff comparison
+name: Wearable R38 matched rotating cuffs
 on:
   push:
     branches: ['research/wearable-r38-sleeve-20261215']
@@ -64,9 +64,9 @@ jobs:
           set -euo pipefail
           blender --version
           out="$RUNNER_TEMP/r38"
-          python3 -B "$ROOT/simulate.py" "$RUNNER_TEMP/pinned/research" "$SHAPE" "$out/raw" --fit
-          python3 -B "$ROOT/observe.py" "$SHAPE" "$out/raw" --fit > "$out/receipt.json"
-          python3 -OB "$ROOT/observe.py" "$SHAPE" "$out/raw" --fit | cmp "$out/receipt.json" -
+          python3 -B "$ROOT/simulate.py" "$RUNNER_TEMP/pinned/research" "$SHAPE" "$out/raw" --match
+          python3 -B "$ROOT/observe.py" "$SHAPE" "$out/raw" --match > "$out/receipt.json"
+          python3 -OB "$ROOT/observe.py" "$SHAPE" "$out/raw" --match | cmp "$out/receipt.json" -
           sha256sum "$out"/*.json "$out"/raw/*.json
           python3 - "$out/receipt.json" <<'PY'
           import json, sys
@@ -80,7 +80,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: fit-${{ matrix.shape }}
+          name: match-${{ matrix.shape }}
           path: ${{ runner.temp }}/r38
           if-no-files-found: warn
           retention-days: 7

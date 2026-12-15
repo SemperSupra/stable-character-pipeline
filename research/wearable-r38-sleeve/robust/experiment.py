@@ -53,3 +53,18 @@ def error(points, rest, pins, theta):
 def comparisons(delta):
     return {f"{v}_rim_delta_m": delta(f"minimax-{v}-fixed", f"minimax-{v}-follow")
             for v in MOTIONS}
+
+
+def matched(shape):
+    """Same corrected rim on all cuts. Repeat the two-motion cut as a control."""
+    if shape not in design.SHAPES:
+        raise ValueError("shape")
+    return [dict(shape=shape, method=m, variant=v, rim="corrected",
+                 id=f"match-{shape}-{m}-{v}-corrected")
+            for v in MOTIONS for m in CUTS]
+
+
+def plan(fit_trial, matched_trial):
+    if fit_trial and matched_trial:
+        raise ValueError("choose one experiment")
+    return matched if matched_trial else cases if fit_trial else design.plan

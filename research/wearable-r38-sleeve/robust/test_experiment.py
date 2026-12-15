@@ -37,3 +37,17 @@ class TestExtension(unittest.TestCase):
         self.assertGreater(experiment.error(v,v,pins,math.pi/2),.08)
         self.assertGreater(experiment.error(rot,v,pins,0.),.08)
         self.assertEqual(experiment.error(v,v,pins,0.),0.)
+
+    def test_matched(self):
+        for shape in design.SHAPES:
+            plan = experiment.plan(False,True)
+            rows = plan(shape)
+            self.assertEqual(len({r["id"] for r in rows}),9)
+            self.assertEqual({r["rim"] for r in rows},{"corrected"})
+            for c in rows:
+                baseline = next(x for x in experiment.cases(shape) if
+                    x["variant"]==c["variant"] and x["rim"]=="corrected")
+                self.assertEqual(list(experiment.commands(c)),list(experiment.commands(baseline)))
+                self.assertEqual(experiment.surface(c,55),experiment.surface(baseline,55))
+        with self.assertRaises(ValueError):
+            experiment.plan(True,True)
