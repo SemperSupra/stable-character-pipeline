@@ -1,0 +1,31 @@
+name: Wearable R39 published knit observations
+on:
+  push:
+    branches: ['research/wearable-r39-refinement-20261215']
+    paths:
+      - 'research/wearable-r39-refinement/coupon/acquire.py'
+      - '.github/workflows/wearable-r39-coupon.yml'
+permissions:
+  contents: read
+jobs:
+  coupon:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check published file digests and record SHA-256
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -B research/wearable-r39-refinement/coupon/acquire.py "$RUNNER_TEMP/knit"
+      - name: Preserve the attributed numeric subset
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r39-knit
+          path: ${{ runner.temp }}/knit
+          retention-days: 7
+          if-no-files-found: warn
