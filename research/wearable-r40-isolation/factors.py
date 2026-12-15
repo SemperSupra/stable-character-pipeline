@@ -14,6 +14,13 @@ LANES = {f"{s}-{m}-{n}-{q}"+("-"+p if p else ""):(s,m,n,q,p)
 ALL_LANES = list(LANES)
 RELIEF = [f"relief-{n}-{q}" for n in (1,2,3) for q in (12,24)]
 AVAILABLE = ALL_LANES + RELIEF
+# Each new control has one immutable counterfactual in the original matrix.
+PROBES = {"free-regular":("regular-profile-1-12","000"),
+          "free-full":("full-adaptive-2-12","000"),
+          "free-fine":("regular-profile-3-24-00","000"),
+          "rim-direct":("regular-profile-3-12-01","011"),
+          "rim-corrected":("regular-profile-3-24-01","011")}
+CAPTURES = AVAILABLE + list(PROBES)
 # Rest apothem allowances in mm. Keep the 66 mm station sum and both ends.
 EASE = (6,5,5,7.5,9,7.5,5,5,5,5,6)
 
@@ -48,6 +55,11 @@ def mass(c):
 
 
 def plan(lane):
+    if lane in PROBES:
+        baseline,bits=PROBES[lane]
+        orig,=[c for c in plan(baseline) if c["forces"]==bits]
+        edit={"collision":False} if lane.startswith("free-") else {"rim":lane.split("-")[1]}
+        return [dict(orig,id=lane,**edit)]
     if lane in RELIEF:
         _,n,q=lane.split("-")
         return [dict(id=f"{lane}-{b}",shape="regular",method="profile",mesh=int(n),quality=int(q),

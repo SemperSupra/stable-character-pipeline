@@ -24,7 +24,7 @@ def header(h,c,version):
     base,faces,pins=factors.mesh(c)
     require(identical(h["faces"],faces) and identical(h["pins"],pins)
             and identical(h["support_faces"],design.support(experiment.surface(c,1))[1]),"topology")
-    require(h["collision"] is True and h["collider"] is True
+    require(h["collision"] is c.get("collision",True) and h["collider"] is True
             and h["collision_quality"]==c.get("contact_iterations",5) and close(h["distance_m"],.0015)
             and close(h["thickness_m"],.0015),"contact")
     p=h["settings"]
@@ -88,7 +88,7 @@ def replay(lane,root,version):
 
 if __name__=="__main__":
     cli=argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("lane",choices=factors.AVAILABLE)
+    cli.add_argument("lane",choices=factors.CAPTURES)
     cli.add_argument("directory",type=Path)
     cli.add_argument("--compatibility",action="store_true")
     args=cli.parse_args()

@@ -44,7 +44,7 @@ if case.get("rim") in ("direct","corrected"):
     scene.frame_set(1)
 group = cloth.vertex_groups.new(name="Upper rim")
 group.add(pins,1.,"REPLACE")
-mod = screen.cloth(cloth,case["quality"],False,0.,case["variant"] != "off",72)
+mod = screen.cloth(cloth,case["quality"],False,0.,case.get("collision",True),72)
 p, collision = mod.settings, mod.collision_settings
 p.mass = factors.mass(case)
 p.vertex_group_mass = group.name

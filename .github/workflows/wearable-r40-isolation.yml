@@ -1,4 +1,4 @@
-name: Wearable R40 fixed budget relief
+name: Wearable R40 collision and moving rim controls
 on:
   push:
     branches: ['research/wearable-r40-isolation-20261215']
@@ -8,13 +8,13 @@ on:
 permissions:
   contents: read
 jobs:
-  relief:
+  controls:
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     strategy:
       fail-fast: false
       matrix:
-        lane: ["relief-1-12","relief-1-24","relief-2-12","relief-2-24","relief-3-12","relief-3-24"]
+        lane: ["free-regular","free-full","free-fine","rim-direct","rim-corrected"]
     env:
       LANE: ${{ matrix.lane }}
       ROOT: research/wearable-r40-isolation
