@@ -18,7 +18,17 @@ def require(ok, label):
         raise ValueError(label)
 
 
+PROBES = {"more-contact":(12,10,"total"),"more-steps":(48,5,"total"),
+          "combined":(48,10,"total"),"equal-active":(12,5,"active"),
+          "unscaled":(12,5,"fixed")}
+
+
 def plan(lane):
+    if lane in PROBES:
+        q,it,mode=PROBES[lane]
+        return [dict(id="probe-"+lane,shape="regular",method="profile",
+                     variant="challenge",mesh=3,quality=q,mass=mode,rim="corrected",
+                     contact_iterations=it)]
     if lane.startswith("direct-"):
         # Independent command control, frozen original observations stay intact.
         return [dict(c,id="direct-"+c["id"],rim="direct")
@@ -91,4 +101,4 @@ def commands(c):
         prior=target if c["rim"]=="direct" else (q*target+prior)/(q+1)
         yield prior
 
-ALL_LANES = LANES + ["direct-"+lane for lane in LANES]
+ALL_LANES = list(PROBES) + LANES + ["direct-"+lane for lane in LANES]

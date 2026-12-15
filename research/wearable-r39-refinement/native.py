@@ -48,7 +48,7 @@ p, collision = mod.settings, mod.collision_settings
 p.mass = grid.mass(case)
 p.vertex_group_mass = group.name
 collision.distance_min = .0015
-collision.collision_quality = 5
+collision.collision_quality = case.get("contact_iterations",5)
 
 
 def snapshot(obj, graph, source, triangles=False):

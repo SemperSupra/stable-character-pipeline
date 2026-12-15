@@ -67,3 +67,15 @@ class RefinementTests(unittest.TestCase):
             self.assertEqual(grid.mesh(c),grid.mesh(same))
             self.assertEqual(grid.mass(c),grid.mass(same))
             self.assertEqual(list(grid.commands(c)),[grid.design.rotation(c,f) for f in range(1,73)])
+
+    def test_isolated_controls(self):
+        ref=grid.plan("refine")[2]
+        native={(r["quality"],r["contact_iterations"],r["mass"]) for lane in grid.PROBES
+                for r in grid.plan(lane)}
+        self.assertEqual(native,{(12,10,"total"),(48,5,"total"),(48,10,"total"),
+                                 (12,5,"fixed"),(12,5,"active")})
+        for lane in grid.PROBES:
+            r,=grid.plan(lane)
+            self.assertEqual(grid.mesh(r),grid.mesh(ref))
+            if r["mass"]=="total":
+                self.assertEqual(grid.mass(r),grid.mass(ref))

@@ -22,7 +22,7 @@ def header(h,c,version):
     require(identical(h["faces"],faces) and identical(h["pins"],pins)
             and identical(h["support_faces"],design.support(experiment.surface(c,1))[1]),"topology")
     require(h["collision"] is True and h["collider"] is True
-            and h["collision_quality"]==5 and close(h["distance_m"],.0015)
+            and h["collision_quality"]==c.get("contact_iterations",5) and close(h["distance_m"],.0015)
             and close(h["thickness_m"],.0015),"contact")
     p=h["settings"]
     require(p["quality"]==c["quality"] and close(p["time_scale"],1)

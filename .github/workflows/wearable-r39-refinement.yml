@@ -1,4 +1,4 @@
-name: Wearable R39 direct cuff controls at quality 24
+name: Wearable R39 fine mesh failure isolation
 on:
   push:
     branches: ['research/wearable-r39-refinement-20261215']
@@ -14,9 +14,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [slim-profile, slim-adaptive, slim-minimax, regular-profile, regular-adaptive, regular-minimax, full-profile, full-adaptive, full-minimax, refine]
+        lane: [more-contact, more-steps, combined, equal-active, unscaled]
     env:
-      LANE: direct-${{ matrix.lane }}
+      LANE: ${{ matrix.lane }}
       ROOT: research/wearable-r39-refinement
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
@@ -76,7 +76,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: r39-direct-${{ matrix.lane }}
+          name: r39-${{ matrix.lane }}
           path: ${{ runner.temp }}/r39
           if-no-files-found: warn
           retention-days: 7
