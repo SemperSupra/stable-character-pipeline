@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>R40 · Sleeve load isolation</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f3ed;color:#173737;font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1300px;margin:auto;padding:28px}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+small,b,label{font-size:12px;letter-spacing:.07em;text-transform:uppercase;font-weight:700}
+h1{font:normal clamp(31px,4vw,54px)/1.07 Georgia,serif;letter-spacing:-.03em;margin:12px 0}
+h2{font-size:20px;letter-spacing:-.03em;margin:0}
+p,footer{margin:8px 0 15px;color:#4b6061;font-size:14px}
+article{display:grid;grid-template-columns:1.24fr 1fr;gap:16px;margin:20px 0 14px}
+section{min-width:0;background:white;border-radius:16px;padding:20px;box-shadow:0 2px 6px #16373a0b}
+header{border-bottom:1px solid #b1c2ba;padding-bottom:12px;color:#206965}
+footer{padding-top:12px;border-top:1px solid #b1c2ba}
+a{color:inherit}
+code,#clock{font:bold 14px monospace}
+button,input{cursor:pointer;accent-color:#136a63}
+button{color:inherit;font:inherit;background:#edf2f0;border:0;border-radius:5px;padding:0}
+button:focus,input:focus{outline:2px solid #6351c4;outline-offset:1px;z-index:2}
+button:not(:disabled):hover{box-shadow:inset 0 0 0 2px #172e35}
+button[aria-pressed=true]{box-shadow:inset 0 0 0 2px white,0 0 0 2px #0e2929!important;z-index:1}
+#matrix{display:grid;grid-template-columns:116px repeat(8,1fr);gap:5px;align-items:center;font-size:12px;font-weight:600}
+#matrix span,#matrix code{text-align:center}
+#matrix code{font-size:13px;color:#536969}
+#matrix button{height:36px}
+#matrix div{line-height:1.2}
+#matrix em{display:block;color:#546a68;font:11px system-ui}
+#matrix .cut{margin-top:7px}
+.c0{background:#e8f2ed}.c1{background:#beded3}.c2{background:#f9d595}.c3{background:#bc4928;color:white}.c4{background:#74283b;color:white}
+.key{display:flex;gap:4px;margin:16px 0;flex-wrap:wrap}
+.key span{padding:3px 7px;border-radius:5px;font-size:12px}
+#case{font-size:12px;word-break:break-word}
+#summary{background:#153f40;color:white;border-radius:10px;padding:11px 15px;margin-top:12px}
+#summary strong{font-size:20px;display:block}
+#summary b{font-size:10px;color:#bcdbd9}
+#bits{margin:4px 0 10px}
+svg{display:block;width:100%;margin:5px 0}
+input{width:100%;margin:6px 0}
+#events button{display:grid;grid-template-columns:106px 1fr 44px;align-items:center;gap:10px;width:100%;text-align:left;background:none;height:29px;font-size:13px}
+#events button:disabled{color:#5d7373;cursor:default}
+#events i{position:relative;height:3px;background:#dce7e3}
+#events u{position:absolute;background:#ac4729;width:10px;height:10px;border-radius:100%;transform:translate(-50%,-4px)}
+#events span{text-align:right}
+#events p{font-size:12px;margin:1px 0 2px}
+#read{font-weight:bold;font-size:13px}
+#extrema{margin-bottom:0}
+@media(max-width:1050px){article{display:block}main{max-width:740px;padding:16px}section{margin-bottom:16px}}
+@media(max-width:620px){
+main{padding:10px}section{padding:12px}#matrix{grid-template-columns:65px repeat(8,1fr);gap:4px;font-size:10px}
+#matrix code{font-size:11px}#matrix em{font-size:10px}
+#matrix button{height:35px;font-size:11px}
+small{font-size:11px}#summary strong{font-size:17px}
+}
+@media(max-width:370px){#matrix{grid-template-columns:55px repeat(8,1fr);gap:3px}#matrix button{font-size:10px}}
+</style>
+<main>
+<header><small>Wearable assembly foundry &nbsp; / &nbsp; R40</small><small>Load isolation &nbsp; · &nbsp; 24 fps</small></header>
+<h1>Can a different cut reduce distortion?</h1>
+<p><strong>Expansion raised peak hoop change in all 40 matched pairs.</strong> Moving clearance toward the expanding band kept all 18 revised cases clear of the support. Only 11 of 21 numerical comparisons met both tolerances. The revised cut remains experimental.</p>
+<article>
+<section>
+<div class="row"><h2>Peak hoop change</h2><b id="count"></b></div>
+<p>Largest absolute change in hoop edge length (%) from the reference mesh. Bits read left to right as <strong>gravity, expansion, rotation</strong>. A 1 turns a load on. <code>000</code> has all three off and <code>111</code> has all three on.</p>
+<div id="matrix"></div>
+<div class="key"><span class="c0">&lt;10%</span><span class="c1">10–&lt;25</span><span class="c2">25–&lt;50</span><span class="c3">50–&lt;100</span><span class="c4">≥100%</span></div>
+<p>Values ≥100% are rounded to whole points. Colors group magnitudes for comparison. No allowable strain has been established.</p>
+<p><strong>M</strong> is the mesh refinement level. Q12 uses corrected rim motion and Q24 uses direct motion. Changing rows can change more than one condition. All cases use the total-mass convention. Dashes mark untested combinations. The revised regular cut moves 3 mm to station 4 and 1.5 mm to each neighbor, keeping the 66 mm sum and both ends fixed.</p>
+<p id="compare"></p>
+</section>
+<section>
+<div class="row"><h2>Run detail</h2><code id="case"></code></div>
+<p id="bits"></p>
+<div class="row" id="summary"></div>
+<svg viewBox="0 0 420 224" id="plot" role="img" aria-label="Absolute hoop change and minimum signed face gap by frame"></svg>
+<div class="row"><label for="frame" id="clock"></label><output id="read"></output></div>
+<input type="range" min="1" max="72" value="1" id="frame">
+<p>Each plot rescales per run. Negative face gap indicates overlap at a sampled frame. Vertex checks below can miss overlap within a face.</p>
+<h2>First sampled events</h2>
+<p>Select a marker row to jump to the frame. A dash means no sampled crossing. Events can coincide without causing one another.</p>
+<div id="events"></div><p id="extrema"></p>
+</section>
+</article>
+<section style="margin-bottom:20px">
+<h2>Five additional controls</h2>
+<p>Even without collision response, all three unloaded sleeves deformed by frame 2. Compare the first frame when the two runs differ. That frame can come after the first motion. A negative gap means the sleeve crossed the support.</p>
+<div style="overflow:auto"><table style="width:100%;text-align:left;font-size:13px;border-spacing:7px">
+<tr><th>Unloaded pair</th><th>First difference</th><th>Peak hoop with / without collision</th><th>Min gap without collision</th></tr>
+<tr><td>Regular M1 · Q12</td><td>3</td><td>6.93% / 1.80%</td><td>−3.16 mm</td></tr>
+<tr><td>Full M2 · Q12</td><td>2</td><td>12.63% / 12.61%</td><td>−9.89 mm</td></tr>
+<tr><td>Regular M3 · Q24</td><td>2</td><td>8.98% / 10.51%</td><td>−24.16 mm</td></tr>
+</table></div>
+<p>With rotation off, both rim commands are zero. With rotation on in regular M3, load 011, swapping the commands raised tracking error to 68.89 µm at Q12 and 34.45 µm at Q24. Both exceed the 10 µm limit. Keep the original command pairings and compare measured trajectories.</p>
+</section>
+<footer><span>Simulation evidence only. Physical fit, material limits and between-frame clearance remain unverified.</span>
+<span>Source &nbsp; <a href="https://github.com/SemperSupra/stable-character-pipeline/pull/990">#990</a> &nbsp; <a href="https://github.com/SemperSupra/stable-character-pipeline/issues/650">#650</a></span></footer>
+</main>
+<script>
+'use strict';
+const data=__DATA__, rows=data.rows, el=id=>document.getElementById(id), frame=el('frame');
+const bits=['000','001','010','011','100','101','110','111'],matrix=el('matrix');
+let current,run,html='<b>Mesh / Q</b>'+bits.map(b=>'<code>'+b+'</code>').join(''),count=0;
+for(const s of ['regular-profile','full-adaptive','relief'])for(let n=1;n<=(s==='full-adaptive'?2:3);n++)for(const q of [12,24]){
+ const name=s==='regular-profile'?'Regular profile':s==='relief'?'Revised regular':'Full adaptive';
+ html+='<div>'+name+'<em>M'+n+' · Q'+q+'</em></div>';
+ for(const b of bits){
+  const id=[s,n,q,b].join('-'),r=rows[id];
+  if(!r){html+='<span>—</span>';continue}
+  count++;
+  const v=r.hoop_pct,c=[10,25,50,100].filter(t=>v>=t).length;
+  html+='<button class="c'+c+'" id="'+id+'" aria-pressed="false" aria-label="'+id+', '+v.toFixed(2)+' percent">'+v.toFixed(v>=100?0:1)+'</button>';
+ }
+}
+matrix.innerHTML=html;el('count').textContent=count+' runs';
+const x=f=>49+358*(f-1)/71;
+const text=(a,b,t,align='start')=>'<text x="'+a+'" y="'+b+'" fill="#284747" text-anchor="'+align+'" font-size="13">'+t+'</text>';
+const line=(a,b,c,d,stroke)=>'<path d="M'+a+' '+b+'L'+c+' '+d+'" stroke="'+stroke+'"/>';
+function draw(){
+ const f=+frame.value,s=run.samples[f-1];
+ let plot='';
+ function series(key,title,top,color){
+  const vs=run.samples.map(t=>t[key]),lo=Math.min(0,...vs),hi=Math.max(.01,...vs);
+  const y=v=>top+64*(hi-v)/(hi-lo);
+  plot+=text(49,top-8,title)+text(43,top+4,hi.toFixed(1),'end')+text(43,top+68,lo.toFixed(1),'end');
+  for(const a of [1,24,48,72])plot+=line(x(a),top,x(a),top+64,'#dde4e3');
+  plot+=line(49,y(0),407,y(0),'#8da2a0')+line(x(f),top,x(f),top+64,'#445955');
+  plot+='<polyline stroke="'+color+'" stroke-width="2" fill="none" points="'+vs.map((v,i)=>x(i+1)+','+y(v)).join(' ')+'"/><circle cx="'+x(f)+'" cy="'+y(s[key])+'" r="4" fill="'+color+'"/>';
+ }
+ series('hoop_pct','Peak hoop change (%)',23,'#bc4928');
+ series('gap_mm','Minimum face gap (mm)',127,'#087a76');
+ for(const a of [1,24,48,72])plot+=text(x(a),213,a,'middle');
+ el('plot').innerHTML=plot;
+ el('clock').textContent='Frame '+f+' / 72';
+ el('read').textContent=s.hoop_pct.toFixed(2)+'%  ·  '+s.gap_mm.toFixed(2)+' mm';
+}
+function jump(f){frame.value=f;draw()}
+function select(id){
+ if(current)el(current).setAttribute('aria-pressed','false');
+ current=id;run=rows[id];el(id).setAttribute('aria-pressed','true');
+ el('case').textContent=id;
+ const b=id.slice(-3),d=data.diagnostics[id],base=id.slice(0,-3);
+ el('bits').textContent=['Gravity','Expansion','Rotation'].map((k,i)=>k+(b[i]==='1'?' on':' off')).join(' · ');
+ el('summary').innerHTML=[['Peak hoop',run.hoop_pct.toFixed(2)+'%'],['Min gap',run.gap_mm.toFixed(2)+' mm'],['Vertices',run.vertex_count]].map(t=>'<div><b>'+t[0]+'</b><strong>'+t[1]+'</strong></div>').join('');
+ const a=rows[base+b[0]+'0'+b[2]],z=rows[base+b[0]+'1'+b[2]];
+ el('compare').textContent=a&&z?'With gravity and rotation held as selected, switching expansion on changes peak hoop from '+a.hoop_pct.toFixed(2)+'% to '+z.hoop_pct.toFixed(2)+'%.':'';
+ if(id.startsWith('relief'))el('compare').textContent='';
+ const paired=id.startsWith('relief')?id.replace('relief','regular-profile'):id.replace('regular-profile','relief');
+ if(rows[paired]&&paired!==id){
+  const before=rows[id.replace('relief','regular-profile')],after=rows[id.replace('regular-profile','relief')];
+  el('compare').textContent='Same loads and resolution. Peak hoop changed from '+before.hoop_pct.toFixed(2)+'% to '+after.hoop_pct.toFixed(2)+'%. Minimum gap changed from '+before.gap_mm.toFixed(2)+' to '+after.gap_mm.toFixed(2)+' mm. ';
+  const other=document.createElement('button');other.style.padding='5px 10px';other.textContent=id.startsWith('relief')?'Show original':'Show revised';other.onclick=()=>select(paired);el('compare').appendChild(other);
+ }
+ const events=el('events');events.innerHTML='';
+ for(const [k,name] of [['hoop25','Hoop >25%'],['hoop50','Hoop >50%'],['area_half','Area <½'],['inward','Inward face'],['vertex_inside','Vertex inside']]){
+  const t=d&&d.first[k],btn=document.createElement('button');
+  btn.disabled=!t;
+  btn.innerHTML=name+'<i>'+(t?'<u style="left:'+100*(t.frame-1)/71+'%"></u>':'')+'</i><span>'+(t?'F '+t.frame:d?'—':'n/a')+'</span>';
+  if(t){btn.onclick=()=>jump(t.frame);btn.title='Ring '+t.ring+' · Sector '+t.sector}
+  events.appendChild(btn)
+ }
+ el('extrema').textContent=d?'Smallest triangle area '+(100*d.extrema.area_ratio).toFixed(2)+'% of initial · minimum vertex gap '+d.extrema.vertex_gap_mm.toFixed(2)+' mm':'Diagnostics unavailable';
+ jump(run.samples.reduce((a,t)=>a.hoop_pct>=t.hoop_pct?a:t).frame);
+}
+matrix.onclick=e=>{if(e.target.tagName==='BUTTON')select(e.target.id)};
+frame.oninput=draw;
+el('plot').onclick=e=>{const box=el('plot').getBoundingClientRect();jump(Math.round(1+71*((e.clientX-box.left)*420/box.width-49)/358))};
+if(count)select(rows['regular-profile-3-24-111']?'regular-profile-3-24-111':matrix.querySelector('button').id);
+</script>
+</html>

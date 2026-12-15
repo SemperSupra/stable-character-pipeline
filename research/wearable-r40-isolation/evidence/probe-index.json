@@ -1,0 +1,62 @@
+{
+  "r40-free-fine": {
+    "name": "r40-free-fine",
+    "job": 152939852942,
+    "run": 49655564395,
+    "artifact": 16934332543,
+    "source": "a04497b2c9e4c368894c94f4f207c94bc1e89e81",
+    "zip_sha256": "aaeda60ef427aba3d1c5fabc97a395f295555a7b4d9adc8a80d19b27c4a188a3",
+    "bytes": 1979056,
+    "expires": "2026-12-22T21:48:43Z",
+    "receipt_sha256": "a103128ad8e074220b6ea0046cbce5d1c1e53b6dbf00f07a681b624334ba8114",
+    "runtime": "elapsed_s=17.09 user_s=28.42 system_s=2.99 max_child_rss_KiB=329380"
+  },
+  "r40-free-full": {
+    "name": "r40-free-full",
+    "job": 152939853005,
+    "run": 49655564395,
+    "artifact": 16933298294,
+    "source": "a04497b2c9e4c368894c94f4f207c94bc1e89e81",
+    "zip_sha256": "c36f234111850c26aa0c44ad5cfe4f5aa5d92a646a8a54eb7979548fbb945804",
+    "bytes": 781709,
+    "expires": "2026-12-22T21:48:31Z",
+    "receipt_sha256": "4eef18c864eeded4b8e003249a377044c53abb364c46ea6ce103ecc977838883",
+    "runtime": "elapsed_s=6.63 user_s=6.47 system_s=0.22 max_child_rss_KiB=314148"
+  },
+  "r40-free-regular": {
+    "name": "r40-free-regular",
+    "job": 152939852938,
+    "run": 49655564395,
+    "artifact": 16932708737,
+    "source": "a04497b2c9e4c368894c94f4f207c94bc1e89e81",
+    "zip_sha256": "cd97091029957b9ecb6bc8b6dd758014a6dcf021e6883117903962087b203cf6",
+    "bytes": 213820,
+    "expires": "2026-12-22T21:48:24Z",
+    "receipt_sha256": "e40b8e29bfc1a6f766c822e61c74bd743bebe7847fcc1133c0edf8aae3f8e314",
+    "runtime": "elapsed_s=2.71 user_s=2.60 system_s=0.22 max_child_rss_KiB=312604"
+  },
+  "r40-rim-corrected": {
+    "name": "r40-rim-corrected",
+    "job": 152939852517,
+    "run": 49655564395,
+    "artifact": 16932558793,
+    "source": "a04497b2c9e4c368894c94f4f207c94bc1e89e81",
+    "zip_sha256": "169ddbf88b3ca5dbed8177479e6346e4df57329a39023379b48c9ee6f2312494",
+    "bytes": 2035881,
+    "expires": "2026-12-22T21:49:09Z",
+    "receipt_sha256": "a908740f746e9f0e5bd23daf31b941a4cf3e114cf752740f18ac5c8f130e82f4",
+    "runtime": "elapsed_s=48.23 user_s=85.60 system_s=6.89 max_child_rss_KiB=408556"
+  },
+  "r40-rim-direct": {
+    "name": "r40-rim-direct",
+    "job": 152939853084,
+    "run": 49655564395,
+    "artifact": 16933907808,
+    "source": "a04497b2c9e4c368894c94f4f207c94bc1e89e81",
+    "zip_sha256": "20676b8972917fe581d0be0669ae26693f70794393da61989c1dcdebe530e6fb",
+    "bytes": 2034190,
+    "expires": "2026-12-22T21:49:07Z",
+    "receipt_sha256": "f14378cc300be6375eb19c8746dd81be2bd63af43b3d2cfc30723f5342a3feea",
+    "runtime": "elapsed_s=24.65 user_s=43.02 system_s=3.32 max_child_rss_KiB=388420"
+  }
+}
