@@ -1,0 +1,75 @@
+name: Creative Studio CLI smoke
+on:
+  push:
+    branches: ['rdte/creative-studio-r1-cli-20261217']
+    paths: ['.github/workflows/creative-r1.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    if: github.repository == 'SemperSupra/stable-character-pipeline' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - name: materialcraft
+            sha: b8edad215828a4a10f500c1e25280ebcdbdfff83
+          - name: filmcraft
+            sha: f6c301be02aca51bfa35ecc274a4ecc373991d6a
+          - name: texturecraft
+            sha: 73573603560dd6a8c811813cba396ffa5788db95
+          - name: cadcraft
+            sha: c58ab52931ad903d9b47b5efa9f6e76153cff5b9
+          - name: soundcraft
+            sha: 3e955ee31ba755fa4bd5278c9742e49a32611aa7
+          - name: effectcraft
+            sha: 4f9764be527c994bf0b3882f75f48facd6d0131d
+    env:
+      APP: ${{ matrix.name }}
+      REV: ${{ matrix.sha }}
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - name: Fetch public pinned source only
+        run: |
+          set -eu
+          git init -q
+          git fetch --depth 1 "https://github.com/storytold/$APP.git" "$REV"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$REV"
+          sha256sum Cargo.lock
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libudev-dev libfontconfig1-dev libxkbcommon-dev
+          rustup toolchain install stable --profile minimal
+          rustc +stable -Vv
+      - name: Resolve lock then build offline
+        run: |
+          cargo +stable fetch --locked --target x86_64-unknown-linux-gnu
+          cargo +stable build --frozen -j 3 -p "$APP-cli"
+      - name: Exercise synthetic fixture three times
+        run: |
+          set -eu
+          bin="$PWD/target/debug/$APP-cli"
+          sha256sum "$bin"
+          for rep in 1 2 3; do
+            mkdir "$RUNNER_TEMP/test-$rep"
+            cd "$RUNNER_TEMP/test-$rep"
+            case "$APP" in
+              materialcraft) "$bin" new pbr surface.sbs --name Surface && "$bin" export surface.sbs maps --format png --depth 16 --size 128
+                test -n "$(find maps -type f -name '*.png' -size +0c -print -quit)" ;;
+              texturecraft) "$bin" new builtin:crate crate.tcraft --sample
+                test -s crate.tcraft ;;
+              filmcraft) "$bin" commands > commands.txt
+                test -s commands.txt ;;
+              cadcraft) "$bin" run --sample --script $'CIRCLE 22,3 1\n' --save out.dxf
+                test -s out.dxf ;;
+              *) "$bin" --help > help.txt 2>&1
+                test -s help.txt ;;
+            esac
+            find . -type f -print0 | sort -z | xargs -0 -r sha256sum | tee "../receipt-$rep"
+          done
+          diff -u ../receipt-1 ../receipt-2
+          diff -u ../receipt-1 ../receipt-3
