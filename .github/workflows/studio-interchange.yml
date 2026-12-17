@@ -1,0 +1,27 @@
+name: Studio interchange controls
+on:
+  push:
+    branches: ['rdte/studio-r1-interchange-20261217']
+permissions:
+  contents: read
+jobs:
+  controls:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [maps, audio, timeline]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv /tmp/probe
+          source /tmp/probe/bin/activate
+          case "${{ matrix.lane }}" in
+            maps) pip install --only-binary=:all: Pillow==12.2.0 ;;
+            timeline) pip install --only-binary=:all: opentimelineio==0.18.1 ;;
+          esac
+          for i in 1 2 3; do python research/studio-r1/probe.py "${{ matrix.lane }}"; done
