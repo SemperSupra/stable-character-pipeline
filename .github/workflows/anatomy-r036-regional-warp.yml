@@ -5,10 +5,14 @@ on:
       - research/r036-regional-warp-20261116
     paths:
       - 'research/anatomy-bakeoff/regionalwarp/**'
+      - 'research/anatomy-bakeoff/landmarks/**'
+      - 'research/anatomy-bakeoff/go.mod'
       - '.github/workflows/anatomy-r036-regional-warp.yml'
   pull_request:
     paths:
       - 'research/anatomy-bakeoff/regionalwarp/**'
+      - 'research/anatomy-bakeoff/landmarks/**'
+      - 'research/anatomy-bakeoff/go.mod'
       - '.github/workflows/anatomy-r036-regional-warp.yml'
 permissions:
   contents: read
@@ -31,8 +35,39 @@ jobs:
           GOTOOLCHAIN: local
           GOPROXY: 'off'
           GOSUMDB: 'off'
+          GOWORK: 'off'
+          EXPECTED_EVENT_SHA: ${{ github.sha }}
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          actual_head=$(git rev-parse --verify HEAD)
+          test "$actual_head" = "$EXPECTED_EVENT_SHA"
+          test -n "$CANDIDATE_SHA"
+          dirty=$(git status --porcelain --untracked-files=all --ignored -- .)
+          test -z "$dirty"
+          module_tree=$(git rev-parse --verify HEAD:research/anatomy-bakeoff)
+          case "$EVENT_NAME" in
+            push) test "$actual_head" = "$CANDIDATE_SHA"; kind=EXACT_HEAD ;;
+            pull_request)
+              if [ "$actual_head" = "$CANDIDATE_SHA" ]; then
+                kind=EXACT_HEAD
+              else
+                # Read commit headers, not ancestry traversal (checkout may be shallow).
+                parents=$(git --no-replace-objects cat-file commit "$actual_head" | awk 'BEGIN {header=1} /^$/ {header=0} header && /^parent / {print $2}')
+                mapfile -t parent_ids <<< "$parents"
+                if [ "${#parent_ids[@]}" -ne 2 ] || [ "${parent_ids[1]}" != "$CANDIDATE_SHA" ]; then
+                  printf '%s\n' 'HOLD_PR_MERGE_PARENT_MISMATCH' >&2
+                  exit 2
+                fi
+                kind=PR_MERGE_CHECKOUT
+              fi ;;
+            *) exit 2 ;;
+          esac
+          printf 'QUALIFICATION_KIND=%s\n' "$kind"
+          printf 'QUALIFICATION_HEAD=%s\n' "$actual_head"
+          printf 'QUALIFICATION_CANDIDATE=%s\n' "$CANDIDATE_SHA"
+          printf 'QUALIFICATION_MODULE_TREE=%s\n' "$module_tree"
           go version
           go test -race -count=1 ./...
           go vet ./...

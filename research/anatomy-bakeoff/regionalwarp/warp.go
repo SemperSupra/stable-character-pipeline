@@ -102,7 +102,8 @@ func validateParams(p Parameters)error{
 func checkHeldout(fit landmarks.Pack,heldout []landmarks.Pair)error{
  if len(heldout)<2||len(heldout)>64{return errors.New("INSUFFICIENT_INDEPENDENT_HELDOUT")}
  ids:=map[string]bool{}
- for _,p:=range fit.Pairs{ids[p.ID]=true}
+ seenSource:=map[P]bool{}
+ for _,p:=range fit.Pairs{ids[p.ID]=true;seenSource[p.Source]=true}
  for _,p:=range heldout{
   if p.ID==""||ids[p.ID]||!hash(p.SourceEvidence)||!hash(p.TargetEvidence)||
     !good(p.SourceUncertaintyM)||!good(p.TargetUncertaintyM)||
@@ -113,6 +114,8 @@ func checkHeldout(fit landmarks.Pack,heldout []landmarks.Pair)error{
   for _,v:=range []float64{p.Source.X,p.Source.Y,p.Source.Z,p.Target.X,p.Target.Y,p.Target.Z}{
    if !good(v){return errors.New("NONFINITE_HELDOUT_COORDINATES")}
   }
+  if seenSource[p.Source]{return errors.New("INVALID_OR_NONINDEPENDENT_HELDOUT")}
+  seenSource[p.Source]=true
   ids[p.ID]=true
  }
  return nil
@@ -189,23 +192,30 @@ func Fit(fit landmarks.Pack,heldout []landmarks.Pair,params Parameters)(Candidat
  }
  cand:=Candidate{base:fit.Transform,centers:centers,weights:weights,params:params}
  out.TrainingLandmarks=n;out.IndependentHeldOut=len(heldout)
- out.BaselineTrainingMeanM=averages(fit.Pairs,func(p P)P{return transform(fit.Transform,p)})
- out.FittedTrainingMeanM=averages(fit.Pairs,cand.ApplySource)
- out.BaselineHeldoutMeanM=averages(heldout,func(p P)P{return transform(fit.Transform,p)})
- out.FittedHeldoutMeanM=averages(heldout,cand.ApplySource)
+ means:=[4]float64{
+  averages(fit.Pairs,func(p P)P{return transform(fit.Transform,p)}),
+  averages(fit.Pairs,cand.ApplySource),
+  averages(heldout,func(p P)P{return transform(fit.Transform,p)}),
+  averages(heldout,cand.ApplySource),
+ }
+ for _,v:=range means{if !good(v){return Candidate{},out,errors.New("NONFINITE_NONRIGID_RESIDUAL")}}
+ out.BaselineTrainingMeanM,out.FittedTrainingMeanM,out.BaselineHeldoutMeanM,out.FittedHeldoutMeanM=means[0],means[1],means[2],means[3]
  samples:=[]P{}
  samples=append(samples,centers...)
  for _,p:=range heldout{samples=append(samples,transform(fit.Transform,p.Source))}
  for i:=0;i<n;i++{for j:=i+1;j<n&&j<i+5;j++{samples=append(samples,mul(add(centers[i],centers[j]),.5))}}
  if len(samples)==0{return Candidate{},out,errors.New("NO_JACOBIAN_SAMPLES")}
- out.MinJacobianRatio=math.Inf(1)
- out.MaxJacobianRatio=math.Inf(-1)
+ minRatio,maxRatio:=math.Inf(1),math.Inf(-1)
  for _,p:=range samples{
   ratio:=cand.jacobianRatio(p)
-  if !good(ratio){return Candidate{},out,errors.New("NONFINITE_NONRIGID_JACOBIAN")}
-  if ratio<out.MinJacobianRatio{out.MinJacobianRatio=ratio}
-  if ratio>out.MaxJacobianRatio{out.MaxJacobianRatio=ratio}
+  if !good(ratio){
+   out.Status="HOLD_NONFINITE_NONRIGID_JACOBIAN"
+   return Candidate{},out,errors.New("NONFINITE_NONRIGID_JACOBIAN")
+  }
+  if ratio<minRatio{minRatio=ratio}
+  if ratio>maxRatio{maxRatio=ratio}
  }
+ out.MinJacobianRatio,out.MaxJacobianRatio=minRatio,maxRatio
  if out.MinJacobianRatio<=0{out.NumericalFoldDetected=true}
  if out.MinJacobianRatio<params.MinJacobianRatio||
     out.MaxJacobianRatio>params.MaxJacobianRatio{
