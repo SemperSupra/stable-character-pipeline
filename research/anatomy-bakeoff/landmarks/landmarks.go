@@ -163,6 +163,9 @@ func Evaluate(pack Pack)(Receipt,error){
   residual:=norm(sub(apply(pack.Transform,p.Source),p.Target))
   uncertainty:=math.Hypot(scale*p.SourceUncertaintyM,p.TargetUncertaintyM)
   sig:=residual/uncertainty
+  if !finite(residual)||!finite(uncertainty)||uncertainty<=0||!finite(sig){
+   return r,errors.New("NONFINITE_DERIVED_LANDMARK")
+  }
   r.Errors=append(r.Errors,LandmarkError{p.ID,residual,sig})
   errorsList=append(errorsList,residual)
   if sig>sigmaMax{sigmaMax=sig}
