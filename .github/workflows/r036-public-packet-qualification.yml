@@ -1,0 +1,62 @@
+name: R036 public packet qualification
+on:
+  push:
+    branches:
+      - qualify/r036-public-packets-20261219
+permissions:
+  contents: read
+jobs:
+  geometry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: research/anatomy-bakeoff
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify source and geometry packet
+        env:
+          GOTOOLCHAIN: local
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOWORK: 'off'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = f321c178c13e9a46c74f8a864843c03dc1a3b846
+          go version
+          go test -race -count=1 -v ./landmarks ./regionalwarp
+          go vet ./landmarks ./regionalwarp
+  cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: research/anatomy-bakeoff
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify valid and invalid CLI requests
+        env:
+          GOTOOLCHAIN: local
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOWORK: 'off'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = f321c178c13e9a46c74f8a864843c03dc1a3b846
+          go version
+          go build -o "$RUNNER_TEMP/anatomyprobe" ./cmd/anatomyprobe
+          python3 - <<'PY'
+          import json, os, subprocess
+          exe = os.path.join(os.environ['RUNNER_TEMP'], 'anatomyprobe')
+          for args, expected in [(['inspect'], 0), (['describe'], 0), (['describe', 'extra'], 2), (['inspect', 'extra'], 2)]:
+              r = subprocess.run([exe, *args], capture_output=True, timeout=30)
+              print(json.dumps({'args': args, 'exit': r.returncode, 'expected': expected}))
+              assert r.returncode == expected, 'CLI argument boundary failed'
+              result = json.loads(r.stdout)
+              if expected == 2:
+                  assert result.get('status') == 'FAIL'
+          PY
