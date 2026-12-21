@@ -1,0 +1,63 @@
+name: R036 exact public module qualification
+on:
+  push:
+    branches:
+      - qualify/r036-exact-tree-20261221
+permissions:
+  contents: read
+jobs:
+  module:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: research/anatomy-bakeoff
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify module tree and full offline suite
+        env:
+          GOTOOLCHAIN: local
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOWORK: 'off'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:research/anatomy-bakeoff)" = e0f7c7e87531b4e4dc8be322a6928f620b16e56a
+          go version
+          go list ./...
+          go test -race -count=1 -v ./...
+          go vet ./...
+  cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: research/anatomy-bakeoff
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify CLI refusal and valid controls
+        env:
+          GOTOOLCHAIN: local
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOWORK: 'off'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:research/anatomy-bakeoff)" = e0f7c7e87531b4e4dc8be322a6928f620b16e56a
+          go build -o "$RUNNER_TEMP/anatomyprobe" ./cmd/anatomyprobe
+          python3 - <<'PY'
+          import json, os, subprocess
+          exe = os.path.join(os.environ['RUNNER_TEMP'], 'anatomyprobe')
+          cases = [(['describe'],0),(['inspect'],0),(['describe','extra'],2),(['inspect','extra'],2),(['toggle','--system','circulatory','extra'],2)]
+          for args, expected in cases:
+              r = subprocess.run([exe,*args],capture_output=True,timeout=30)
+              print(json.dumps({'args':args,'exit':r.returncode,'expected':expected}),flush=True)
+              assert r.returncode == expected
+              data = json.loads(r.stdout)
+              if expected == 2:
+                  assert data.get('status') == 'FAIL' and data.get('code') == 'INVALID_ARGS'
+          PY
