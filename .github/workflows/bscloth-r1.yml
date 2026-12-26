@@ -1,0 +1,41 @@
+name: BS-Cloth R1 headless CPU build
+on:
+  push:
+    branches: [research/bscloth-r1-20261226]
+    paths: ['.github/workflows/bscloth-r1.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Simulation-Intelligence/BS-Cloth
+          ref: 9ae0eddbea82fbf8a8be5405f0d9623deb871714
+          persist-credentials: false
+      - name: Confirm source and toolchain
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 9ae0eddbea82fbf8a8be5405f0d9623deb871714
+          sha256sum LICENSE premake5.lua
+          sudo apt-get -qq update
+          sudo apt-get -qq install --no-install-recommends libtbb-dev libsuitesparse-dev libblas-dev liblapack-dev
+          g++ --version
+          dpkg-query -W libtbb-dev libsuitesparse-dev libblas-dev liblapack-dev
+          mkdir -p /tmp/bscloth-premake
+          curl -fsSL --max-time 120 https://github.com/premake/premake-core/releases/download/v5.0.0-beta8/premake-5.0.0-beta8-linux.tar.gz -o /tmp/bscloth-premake/premake.tar.gz
+          sha256sum /tmp/bscloth-premake/premake.tar.gz
+          tar -xzf /tmp/bscloth-premake/premake.tar.gz -C /tmp/bscloth-premake
+          /tmp/bscloth-premake/premake5 --version
+      - name: Generate and compile no-MKL CPU solver
+        run: |
+          set -euo pipefail
+          export TBBROOT=/usr/lib/x86_64-linux-gnu
+          /tmp/bscloth-premake/premake5 --no-mkl gmake2
+          /usr/bin/time -v make -j2 config=release
+          test -x bin/Release-linux-x64/B-Spline-IPC/B-Spline-IPC
+          sha256sum bin/Release-linux-x64/B-Spline-IPC/B-Spline-IPC
+          file bin/Release-linux-x64/B-Spline-IPC/B-Spline-IPC
+          echo "BUILD_ONLY; no simulation, sample assets or physical acceptance"
