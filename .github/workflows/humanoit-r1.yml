@@ -1,0 +1,32 @@
+name: Humanoit R1 source-only donor probe
+on:
+  push:
+    branches: [research/humanoit-r1-20261226]
+    paths: ['.github/workflows/humanoit-r1.yml']
+permissions:
+  contents: read
+jobs:
+  public-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: azakhary/humanoit
+          ref: 36021fae83065b0112b2a4b4ccc165bb79826857
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Confirm donor and test scope
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 36021fae83065b0112b2a4b4ccc165bb79826857
+          node -e 'const p=require("./package.json"); if(p.version!=="1.3.0"||p.license!=="MIT"||!p.scripts["test:public"])process.exit(1); console.log(p.version,p.scripts["test:public"])'
+          sha256sum package-lock.json LICENSE LICENSES.md
+          node --version
+          npm --version
+      - name: Locked code dependencies only
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run upstream documented public tests without character assets
+        run: npm run test:public
