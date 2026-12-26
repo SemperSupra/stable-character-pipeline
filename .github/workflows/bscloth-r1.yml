@@ -24,16 +24,19 @@ jobs:
           sudo apt-get -qq install --no-install-recommends libtbb-dev libsuitesparse-dev libblas-dev liblapack-dev
           g++ --version
           dpkg-query -W libtbb-dev libsuitesparse-dev libblas-dev liblapack-dev
-          mkdir -p /tmp/bscloth-premake
-          curl -fsSL --max-time 120 https://github.com/premake/premake-core/releases/download/v5.0.0-beta8/premake-5.0.0-beta8-linux.tar.gz -o /tmp/bscloth-premake/premake.tar.gz
-          sha256sum /tmp/bscloth-premake/premake.tar.gz
-          tar -xzf /tmp/bscloth-premake/premake.tar.gz -C /tmp/bscloth-premake
-          /tmp/bscloth-premake/premake5 --version
+          mkdir -p $GITHUB_WORKSPACE/.bscloth-premake
+          curl -fsSL --max-time 120 https://github.com/premake/premake-core/releases/download/v5.0.0-beta8/premake-5.0.0-beta8-linux.tar.gz -o $GITHUB_WORKSPACE/.bscloth-premake/premake.tar.gz
+          echo "63edd3e7461eebdd45b500a3c7e8ad4e7a67d68f230010f9a97cbb71b4ec59c8  $GITHUB_WORKSPACE/.bscloth-premake/premake.tar.gz" | sha256sum -c -
+          tar -xzf $GITHUB_WORKSPACE/.bscloth-premake/premake.tar.gz -C $GITHUB_WORKSPACE/.bscloth-premake
+          chmod u+x "$GITHUB_WORKSPACE/.bscloth-premake/premake5"
+          ls -l "$GITHUB_WORKSPACE/.bscloth-premake/premake5"
+          file "$GITHUB_WORKSPACE/.bscloth-premake/premake5"
+          "$GITHUB_WORKSPACE/.bscloth-premake/premake5" --version
       - name: Generate and compile no-MKL CPU solver
         run: |
           set -euo pipefail
           export TBBROOT=/usr/lib/x86_64-linux-gnu
-          /tmp/bscloth-premake/premake5 --no-mkl gmake2
+          $GITHUB_WORKSPACE/.bscloth-premake/premake5 --no-mkl gmake2
           /usr/bin/time -v make -j2 config=release
           test -x bin/Release-linux-x64/B-Spline-IPC/B-Spline-IPC
           sha256sum bin/Release-linux-x64/B-Spline-IPC/B-Spline-IPC
