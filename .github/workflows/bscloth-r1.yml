@@ -1,7 +1,7 @@
-name: BS-Cloth R2 headless CPU build
+name: BS-Cloth R3 headless CPU build
 on:
   push:
-    branches: [research/bscloth-r2-20261227]
+    branches: [research/bscloth-r3-20261227]
     paths: ['.github/workflows/bscloth-r1.yml']
 permissions:
   contents: read
@@ -40,7 +40,9 @@ jobs:
           export TBBROOT=/usr/lib/x86_64-linux-gnu
           $GITHUB_WORKSPACE/.bscloth-premake/premake5 --no-mkl gmake2
           /usr/bin/time -v make -j2 config=release
-          test -x bin/Release-linux-x64/B-Spline-IPC/B-Spline-IPC
-          sha256sum bin/Release-linux-x64/B-Spline-IPC/B-Spline-IPC
-          file bin/Release-linux-x64/B-Spline-IPC/B-Spline-IPC
+          binary=bin/Release-linux-x86_64/B-Spline-IPC/B-Spline-IPC
+          test -f "$binary" && test -x "$binary" && test ! -L "$binary"
+          sha256sum "$binary"
+          file "$binary"
+          LC_ALL=C readelf -h "$binary" | grep -E 'Machine:.*Advanced Micro Devices X86-64'
           echo "BUILD_ONLY; no simulation, sample assets or physical acceptance"
