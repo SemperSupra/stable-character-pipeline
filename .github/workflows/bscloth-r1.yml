@@ -1,7 +1,7 @@
-name: BS-Cloth R3 headless CPU build
+name: BS-Cloth R4 native synthetic runtime
 on:
   push:
-    branches: [research/bscloth-r3-20261227]
+    branches: [research/bscloth-r4-20261228]
     paths: ['.github/workflows/bscloth-r1.yml']
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
           test "$(git rev-parse HEAD)" = 9ae0eddbea82fbf8a8be5405f0d9623deb871714
           sha256sum LICENSE premake5.lua
           sudo apt-get -qq update
-          sudo apt-get -qq install --no-install-recommends libtbb-dev libsuitesparse-dev libblas-dev liblapack-dev
+          sudo apt-get -qq install --no-install-recommends libtbb-dev libsuitesparse-dev libblas-dev liblapack-dev python3-yaml
           g++ --version
           dpkg-query -W libtbb-dev libsuitesparse-dev libblas-dev liblapack-dev
           mkdir -p $GITHUB_WORKSPACE/.bscloth-premake
@@ -41,8 +41,130 @@ jobs:
           $GITHUB_WORKSPACE/.bscloth-premake/premake5 --no-mkl gmake2
           /usr/bin/time -v make -j2 config=release
           binary=bin/Release-linux-x86_64/B-Spline-IPC/B-Spline-IPC
-          test -f "$binary" && test -x "$binary" && test ! -L "$binary"
+          test -f "$binary"
+          test -x "$binary"
+          test ! -L "$binary"
           sha256sum "$binary"
           file "$binary"
           LC_ALL=C readelf -h "$binary" | grep -E 'Machine:.*Advanced Micro Devices X86-64'
-          echo "BUILD_ONLY; no simulation, sample assets or physical acceptance"
+
+
+      - name: Validate executable predicate and negative controls
+        run: |
+          set -euo pipefail
+          binary="$(realpath bin/Release-linux-x86_64/B-Spline-IPC/B-Spline-IPC)"
+          require_binary() {
+            test -f "$1" || return 1
+            test -x "$1" || return 1
+            test ! -L "$1" || return 1
+          }
+          require_binary "$binary"
+          d="$(mktemp -d "$RUNNER_TEMP/bscloth-controls.XXXXXX")"
+          trap 'rm -rf "$d"' EXIT
+          cp "$binary" "$d/nonexec"
+          chmod 0644 "$d/nonexec"
+          ln -s "$binary" "$d/link"
+          mkdir "$d/dir"
+          for bad in "$d/nonexec" "$d/link" "$d/dir" "$d/missing"; do
+            if require_binary "$bad"; then
+              echo "RED: executable predicate false positive: $bad"
+              exit 1
+            fi
+            echo "REJECTED $(basename "$bad")"
+          done
+          echo "EXECUTABLE_GATE_PASS: real binary accepted, all four negatives rejected"
+      - name: Native two-step original procedural coupon
+        run: |
+          set -euo pipefail
+          binary="$(realpath bin/Release-linux-x86_64/B-Spline-IPC/B-Spline-IPC)"
+          d="$(mktemp -d "$RUNNER_TEMP/bscloth-coupon.XXXXXX")"
+          trap 'rm -rf "$d"' EXIT
+          cd "$d"
+          # Original synthetic input authored for this test using the upstream documented schema.
+          # No files from the donor's experiment/sample asset set are used.
+          cat > config.yaml <<'YAML'
+          max_steps: 2
+          max_newton_iterations: 40
+          max_ls_iterations: 40
+          timestep: 0.05
+          residue_tolerance: 1.0e-8
+          quad_scheme: global
+          quad_order: 6
+          per_patch_mesh: 2
+          gravity: 1.0
+          stretching_youngs_modulus: 85000.0
+          shear_stretch_ratio: 0.31
+          bending_youngs_modulus: 650000.0
+          poisson_ratio: 0.3
+          thickness: 0.001
+          density: 230.0
+          enable_contact: false
+          ground_height: -5.0
+          contact_stiffness: 10000.0
+          bs_surfaces:
+            - resolution: {x: 6, y: 6}
+              linear_resolution: {x: 6, y: 6}
+              rest_size: {x: 0.3, y: 0.24}
+              init_velocity: [0.0, 0.0, 0.0]
+          YAML
+          sha256sum config.yaml
+          /usr/bin/python3 -c 'import yaml; print("PyYAML", yaml.__version__)'
+          export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1
+          set +e
+          /usr/bin/time -v timeout --signal=TERM --kill-after=5s 90s "$binary" >solver.stdout 2>&1
+          rc=$?
+          set -e
+          tail -n 100 solver.stdout
+          echo "NATIVE_PROCESS_RC=$rc"
+          test "$rc" -eq 0
+          # Exit status alone is not evidence: upstream catches exceptions in main().
+          # Independent rigid-displacement oracle from implicit discrete free fall:
+          # x/y unchanged; z(n)-z(0) = -g*dt^2*n*(n+1)/2.
+          /usr/bin/python3 - <<'PY'
+          import math
+          import pathlib
+          import yaml
+
+          def require(condition, message):
+              if not condition:
+                  raise ValueError(message)
+
+          paths = sorted(pathlib.Path("steps").glob("*.yaml"))
+          require([p.name for p in paths] == ["start.yaml", "step_1.yaml", "step_2.yaml"],
+                  f"unexpected step files: {paths}")
+
+          def read(path, n):
+              data = yaml.safe_load(path.read_text())
+              require(data["current_step"] == n, f"step index mismatch: {path}")
+              surfaces = data["bs_surfaces"]
+              require(len(surfaces) == 1, "expected exactly one surface")
+              points = surfaces[0]["control_nodes"]
+              require(len(points) == 36, f"expected 36 control nodes: {path}")
+              require(all(len(p) == 3 and all(isinstance(v, (int, float))
+                          and math.isfinite(v) for v in p) for p in points),
+                      f"nonfinite or malformed point: {path}")
+              return points
+
+          start = read(paths[0], 0)
+          require(len(set(map(tuple, start))) == 36, "degenerate initial node set")
+          tol = 2.0e-5
+
+          def check(points, n):
+              dz = -1.0 * 0.05**2 * n * (n + 1) / 2
+              worst = max(abs((p[j] - base[j]) - (dz if j == 2 else 0.0))
+                          for p, base in zip(points, start) for j in range(3))
+              require(worst <= tol, f"step {n}: displacement residual {worst:.9g} > {tol}")
+              print(f"ORACLE step={n} nodes=36 expected_dz={dz:.9g} worst_error={worst:.9g}")
+
+          for n in (1, 2):
+              check(read(paths[n], n), n)
+          try:
+              check(start, 2)
+          except ValueError:
+              print("ORACLE_NEGATIVE_CONTROL_REJECTED: unchanged terminal state")
+          else:
+              raise RuntimeError("ORACLE_RED: unchanged terminal state accepted")
+          print("NATIVE_COUPON_PASS: two-step original synthetic rigid-motion sanity check only")
+          PY
+          sha256sum steps/start.yaml steps/step_1.yaml steps/step_2.yaml
+          echo "NO_PHYSICAL_VALIDATION; no garment, contact, Blender bridge, performance, or product claim"
