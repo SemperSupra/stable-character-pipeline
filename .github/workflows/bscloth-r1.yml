@@ -1,7 +1,7 @@
-name: BS-Cloth R1 headless CPU build
+name: BS-Cloth R2 headless CPU build
 on:
   push:
-    branches: [research/bscloth-r1-20261226]
+    branches: [research/bscloth-r2-20261227]
     paths: ['.github/workflows/bscloth-r1.yml']
 permissions:
   contents: read
@@ -31,7 +31,9 @@ jobs:
           chmod u+x "$GITHUB_WORKSPACE/.bscloth-premake/premake5"
           ls -l "$GITHUB_WORKSPACE/.bscloth-premake/premake5"
           file "$GITHUB_WORKSPACE/.bscloth-premake/premake5"
-          "$GITHUB_WORKSPACE/.bscloth-premake/premake5" --version
+          probe_dir="$(mktemp -d "$RUNNER_TEMP/bscloth-premake-version.XXXXXX")"
+          (cd "$probe_dir" && "$GITHUB_WORKSPACE/.bscloth-premake/premake5" --version)
+          rmdir "$probe_dir"
       - name: Generate and compile no-MKL CPU solver
         run: |
           set -euo pipefail
