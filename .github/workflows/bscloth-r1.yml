@@ -1,7 +1,7 @@
-name: BS-Cloth R4 native synthetic runtime
+name: BS-Cloth R5 native synthetic runtime
 on:
   push:
-    branches: [research/bscloth-r4-20261228]
+    branches: [research/bscloth-r5-20261228]
     paths: ['.github/workflows/bscloth-r1.yml']
 permissions:
   contents: read
@@ -88,7 +88,7 @@ jobs:
           max_ls_iterations: 40
           timestep: 0.05
           residue_tolerance: 1.0e-8
-          quad_scheme: global
+          quad_scheme: local
           quad_order: 6
           per_patch_mesh: 2
           gravity: 1.0
