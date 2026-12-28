@@ -1,7 +1,7 @@
-name: Native portable animation adaptive keys R5
+name: Native portable animation absolute playback R6
 on:
   push:
-    branches: [research/native-portable-r5-20261228]
+    branches: [research/native-portable-r6-20261228]
     paths:
       - '.github/workflows/native-portable-r1-20261228.yml'
       - 'research/native-portable-r1-20261228/**'
@@ -24,7 +24,7 @@ jobs:
           src=research/native-portable-r1-20261228/portable_roundtrip.py
           parent=research/native-articulation-r1-20261227/native_roundtrip.py
           test "$(git hash-object "$parent")" = 8f12358879770b61af38727e22341fcce3eaa57e
-          test "$(git hash-object "$src")" = fe43ea63411bb362bdca4bf0fbb4dcf01166b089
+          test "$(git hash-object "$src")" = 04430d074b12ab8d78d7c85b11f4970f009d7c76
           git hash-object "$policy" "$src"
           test "$(git hash-object "$policy")" = 346a4a8b284a4aab8dac45f3f816b9e23a01ef57
           python3 -m py_compile "$src"
@@ -48,15 +48,17 @@ jobs:
           sha256sum "$binary"
           printf 'NATIVE_BIN=%s\n' "$binary" >> "$GITHUB_ENV"
           "$binary" --version | head -8
-      - name: Compare fixed rates and adaptive rotation budgets on the same motion
+      - name: Compare adaptive control and aligned import against the absolute scene clock
         shell: bash
         run: |
           set -euo pipefail
           src=research/native-portable-r1-20261228/portable_roundtrip.py
           output="$RUNNER_TEMP/clock-comparison"
           mkdir "$output"
-          for fps in 24 480 8 14 32; do
-            for phase in export import; do
+          for fps in 24 480 8 aligned; do
+            phases="export import"
+            if [[ "$fps" == 24 || "$fps" == 480 ]]; then phases=export; fi
+            for phase in $phases; do
               "$NATIVE_BIN" --background --factory-startup --threads 2 --python-exit-code 17 --python "$src" -- "$phase" "$output" "$fps"
             done
           done
@@ -65,7 +67,7 @@ jobs:
           import hashlib, json, math, pathlib, sys
           root = pathlib.Path(sys.argv[1])
           passing = []
-          for rate in (24, 480, 8, 14, 32):
+          for rate in (8, "aligned"):
               path = root / f"native-{rate}.glb"
               row = json.loads(path.with_suffix(".result").read_text())
               if row["rate"] != rate or hashlib.sha256(path.read_bytes()).hexdigest() != row["glb"]:
@@ -76,9 +78,12 @@ jobs:
               if error < 5e-6:
                   passing.append(rate)
               print(row)
-          if 24 in passing or 480 not in passing or not any(
-                  (root / f"native-{budget}.glb").stat().st_size < (root / "native-480.glb").stat().st_size
-                  for budget in (8,14,32) if budget in passing):
-              raise SystemExit("missing negative control or no passing treatment")
-          print("PASS_SAMPLED_ONLY", passing)
+              absolute = row["absolute_max_m"]
+              if not math.isfinite(absolute) or absolute < 0:
+                  raise SystemExit("invalid absolute error")
+              if (absolute < 5e-6) != (rate == "aligned"):
+                  raise SystemExit("absolute control failed")
+          if passing != [8, "aligned"]:
+              raise SystemExit("relative control failed")
+          print("PASS_ABSOLUTE_SAMPLED_ONLY")
           PY

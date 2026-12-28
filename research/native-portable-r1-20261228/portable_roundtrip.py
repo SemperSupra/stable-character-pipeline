@@ -209,6 +209,56 @@ def keep_indices(curves, tolerance):
     return keep
 
 
+def write_glb(output,doc,binary):
+    meta=json.dumps(doc,separators=(",",":"),allow_nan=False).encode()
+    meta+=b" "*(-len(meta)%4)
+    output.write_bytes(struct.pack("<4sII",b"glTF",2,28+len(meta)+len(binary))+
+                       struct.pack("<I4s",len(meta),b"JSON")+meta+
+                       struct.pack("<I4s",len(binary),b"BIN\x00")+binary)
+
+
+def align_epoch(root):
+    """Shift all sampler clocks together. Leave geometry and channel values alone."""
+    original=root/"native-8.glb"
+    witness=json.loads(original.with_suffix(".json").read_text())
+    require(witness["glb"]==hash_file(original)=="4f731f5cf593b5846e74a76f4194d5d6eb44ac92560adc87f74825d8156ea639",
+            "different adaptive control")
+    doc,buf=parse_glb(original)
+    before=[accessor(doc,buf,i) for i in range(len(doc["accessors"]))]
+    clocks={sm["input"] for anim in doc["animations"] for sm in anim["samplers"]}
+    outputs={sm["output"] for anim in doc["animations"] for sm in anim["samplers"]}
+    require(clocks and clocks.isdisjoint(outputs),"invalid sampler mapping")
+    epoch=min(before[i][0][0] for i in clocks)
+    require(abs(epoch-1/480)<1e-7,"unexpected source epoch")
+    shift=1/24-epoch
+    binary=bytearray(buf)
+    expected=list(before)
+    for i in clocks:
+        spec=doc["accessors"][i]
+        view=doc["bufferViews"][spec["bufferView"]]
+        require(spec["componentType"]==5126 and spec["type"]=="SCALAR"
+                and not spec.get("normalized"),"unexpected clock")
+        base=view.get("byteOffset",0)+spec.get("byteOffset",0)
+        values=[]
+        for j,(time,) in enumerate(before[i]):
+            off=base+j*view.get("byteStride",4)
+            struct.pack_into("<f",binary,off,time+shift)
+            new=struct.unpack_from("<f",binary,off)[0]
+            require(abs(new-time-shift)<1e-7 and (not values or new>values[-1][0]),"clock drift")
+            values.append((new,))
+        expected[i]=values
+        spec.update(min=[values[0][0]],max=[values[-1][0]])
+    output=root/"native-aligned.glb"
+    write_glb(output,doc,binary)
+    after,data=parse_glb(output)
+    require([accessor(after,data,i) for i in range(len(expected))]==expected,
+            "non-time accessor changed")
+    witness.update(rate="aligned",glb=hash_file(output),control=hash_file(original))
+    output.with_suffix(".json").write_text(json.dumps(witness))
+    emit("alignment",shift_s=shift,clocks=len(clocks),accessors=len(expected),
+         bytes=output.stat().st_size,sha256=hash_file(output))
+
+
 def adaptive(root, budget):
     source=root/"native-480.glb"
     require(hash_file(source)=="7fef78550e8702e400e0cb68d517815184263308818768a2da31712a074c98da",
@@ -262,12 +312,8 @@ def adaptive(root, budget):
         binary.extend(data)
         binary.extend(bytes(-len(binary)%4))
     doc["buffers"][0]["byteLength"]=len(binary)
-    meta=json.dumps(doc,separators=(",",":"),allow_nan=False).encode()
-    meta+=b" "*(-len(meta)%4)
     output=root/("native-"+str(budget)+".glb")
-    output.write_bytes(struct.pack("<4sII",b"glTF",2,28+len(meta)+len(binary))+
-                       struct.pack("<I4s",len(meta),b"JSON")+meta+
-                       struct.pack("<I4s",len(binary),b"BIN\x00")+binary)
+    write_glb(output,doc,binary)
     after,data=parse_glb(output)
     require([accessor(after,data,i) for i in range(len(expected))]==expected,
             "repacked accessor drift")
@@ -308,7 +354,10 @@ def import_replay(path, rate, baseline):
         require(set(row)==set(SIDES) and all(len(points)>=20 and all(
             len(p)==3 and all(math.isfinite(x) for x in p) for p in points)
             for points in row.values()),"invalid source geometry")
-    if rate in BUDGETS:
+    if rate=="aligned":
+        require(witness["control"]==hash_file(path.with_name("native-8.glb")),"adaptive binding")
+        require(abs(start-1)<1e-5 and abs(end-21)<1e-5,"wrong scene epoch")
+    if rate in BUDGETS or rate=="aligned":
         require(witness["parent"]==hash_file(path.with_name("native-480.glb")),"control binding")
         ticks=[i*(CLOCK//480) for i in witness["kept"]]
     else:
@@ -343,11 +392,32 @@ def import_replay(path, rate, baseline):
          holdout_max_m=max(holdouts),holdout_over=sum(e>=EPS for e in holdouts),
          worst_tick=trajectory.index(max(trajectory)),eps_m=EPS,
          one_frame_negative=True,clock=CLOCK,midpoint_max_m=max(trajectory[t] for t in midpoints),
-         unseen_max_m=max(trajectory[1::2]),adaptive=rate in BUDGETS)
+         unseen_max_m=max(trajectory[1::2]),adaptive=rate in BUDGETS or rate=="aligned")
     for offset in range(0,TICKS,160):
         emit("block",rate=rate,offset=offset,errors_m=trajectory[offset:offset+160])
     require(max(baked)<EPS,"baked trajectory mismatch")
     return_value=dict(rate=rate,max_m=max(trajectory),glb=hash_file(path),bytes=path.stat().st_size)
+    if rate in (8,"aligned"):
+        # Independent shared timeline: never subtract or add the imported start.
+        absolute=[]
+        for tick in range(TICKS):
+            scene.frame_set(1+tick//PER_FRAME,subframe=(tick%PER_FRAME)/PER_FRAME)
+            bpy.context.view_layer.update()
+            errors=[]
+            for side in SIDES:
+                points=point_cloud(side)
+                require(all(math.isfinite(x) for p in points for x in p),"nonfinite absolute geometry")
+                errors.append(cloud_delta(samples[str(tick)][side],points))
+            absolute.append(max(errors))
+        for offset in range(0,TICKS,160):
+            emit("absolute_block",rate=rate,offset=offset,errors_m=absolute[offset:offset+160])
+        emit("absolute",rate=rate,start=start,end=end,max_m=max(absolute),
+             over=sum(v>=EPS for v in absolute),worst_tick=absolute.index(max(absolute)))
+        if rate==8:
+            require(abs(start-1)>0.9 and max(absolute)>0.001,"unshifted negative missed")
+        else:
+            require(max(absolute)<EPS,"absolute motion mismatch")
+        return_value.update(absolute_max_m=max(absolute))
     mid=(start+end)/2
     scene.frame_set(math.floor(mid),subframe=mid-math.floor(mid))
     bpy.context.view_layer.update()
@@ -370,12 +440,14 @@ def import_replay(path, rate, baseline):
 if __name__=="__main__":
     require(tuple(bpy.app.version)==(5,2,5),"unadmitted Blender version")
     phase,directory,fps=sys.argv[sys.argv.index("--")+1:]
-    rate=int(fps)
-    require(phase in ("export","import") and rate in (24,480)+BUDGETS,"experiment cell")
+    rate="aligned" if fps=="aligned" else int(fps)
+    require(phase in ("export","import") and rate in (24,480,8,"aligned"),"experiment cell")
     root=Path(directory).resolve()
     path=root/("native-"+fps+".glb")
     if phase=="export":
-        if rate in BUDGETS:
+        if rate=="aligned":
+            align_epoch(root)
+        elif rate in BUDGETS:
             adaptive(root,rate)
         else:
             source_export(path,rate)
