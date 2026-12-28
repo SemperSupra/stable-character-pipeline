@@ -41,6 +41,7 @@ def source_export(path, rate):
     for side in SIDES:
         fixture.get_mesh(side).parent=rig  # identity transforms
     scene=bpy.context.scene
+    require(rate%24==0 and CLOCK%(2*rate)==0,"rate must preserve source duration and midpoints")
     scale=rate//24
     scene.render.fps=rate
     scene.frame_start=1
@@ -261,7 +262,7 @@ if __name__=="__main__":
     require(tuple(bpy.app.version)==(5,2,5),"unadmitted Blender version")
     phase,directory,fps=sys.argv[sys.argv.index("--")+1:]
     rate=int(fps)
-    require(phase in ("export","import") and rate in (24,384,480,640),"experiment cell")
+    require(phase in ("export","import") and rate in (24,384,480,960),"experiment cell")
     root=Path(directory).resolve()
     path=root/("native-"+fps+".glb")
     if phase=="export":
