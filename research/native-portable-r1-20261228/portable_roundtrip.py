@@ -11,7 +11,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"native-articulation-r
 import native_roundtrip as fixture
 
 EPS = 5e-6
-CLOCK = 3840
+CLOCK = 7680
+BUDGETS = (8,14,32)  # microradians, distinct from fixed rate identifiers
 PER_FRAME = CLOCK//24
 TICKS = 20*PER_FRAME+1
 SIDES = fixture.SIDES
@@ -176,6 +177,107 @@ def point_cloud(side):
         eva.to_mesh_clear()
 
 
+def angular_gap(q0, q1, actual, t):
+    # Short-arc normalized interpolation approximates the local channel curve.
+    # This is only a key selector. Native reimport measures geometry separately.
+    sign = -1 if sum(a*b for a,b in zip(q0,q1)) < 0 else 1
+    def unit(v):
+        norm=math.hypot(*v)
+        require(0.99 < norm < 1.01, "rotation norm")
+        return tuple(x/norm for x in v)
+    approx=unit(tuple((1-t)*a+t*sign*b for a,b in zip(q0,q1)))
+    target=unit(actual)
+    return 2*min(math.dist(approx,target),math.dist(approx,tuple(-v for v in target)))
+
+
+def keep_indices(curves, tolerance):
+    count=len(curves[0])
+    require(count==401 and all(len(c)==count for c in curves),"fixed control length")
+    # Extend candidate intervals only while
+    # every interior rotation in every channel remains within the chord budget.
+    keep=[0]
+    for stop in (count//2,count-1):
+        while keep[-1]<stop:
+            i=keep[-1]
+            last=i+1
+            for j in range(i+2,min(stop,i+16)+1):
+                if any(angular_gap(c[i],c[j],c[k],(k-i)/(j-i))>tolerance
+                       for k in range(i+1,j) for c in curves):
+                    break
+                last=j
+            keep.append(last)
+    return keep
+
+
+def adaptive(root, budget):
+    source=root/"native-480.glb"
+    require(hash_file(source)=="7fef78550e8702e400e0cb68d517815184263308818768a2da31712a074c98da",
+            "different 480 Hz control")
+    doc,buf=parse_glb(source)
+    original=[accessor(doc,buf,i) for i in range(len(doc["accessors"]))]
+    rotations=set()
+    clocks=set()
+    other=set()
+    for anim in doc["animations"]:
+        for ch in anim["channels"]:
+            sm=anim["samplers"][ch["sampler"]]
+            if ch["target"]["path"]!="rotation":
+                other.update((sm["input"],sm["output"]))
+                continue
+            require(sm.get("interpolation","LINEAR")=="LINEAR","nonlinear rotation")
+            rotations.add(sm["output"])
+            clocks.add(sm["input"])
+    selected=rotations|clocks
+    require(rotations and not selected&other and not clocks&rotations,"coupled channels")
+    for idx in clocks:
+        times=original[idx]
+        require(len(times)==401 and all(abs(t[0]-times[0][0]-i/480)<2e-6
+                for i,t in enumerate(times)),"fixed source clock")
+    keep=keep_indices([original[i] for i in sorted(rotations)],budget*1e-6)
+    require(3<=len(keep)<401,"no key savings")
+    replacements={}
+    expected=list(original)
+    for idx in selected:
+        spec=doc["accessors"][idx]
+        vi=spec["bufferView"]
+        view=doc["bufferViews"][vi]
+        width=4 if idx in clocks else 16
+        require(spec["componentType"]==5126 and spec.get("byteOffset",0)==0
+                and view.get("byteStride",width)==width and view["byteLength"]==401*width,
+                "unexpected layout")
+        values=[original[idx][i] for i in keep]
+        expected[idx]=values
+        payload=b"".join(struct.pack("<"+str(width//4)+"f",*row) for row in values)
+        require(vi not in replacements or replacements[vi]==payload,"aliased view")
+        replacements[vi]=payload
+        spec["count"]=len(keep)
+        for key,fn in (("min",min),("max",max)):
+            if key in spec:
+                spec[key]=[fn(col) for col in zip(*values)]
+    binary=bytearray()
+    for vi,view in enumerate(doc["bufferViews"]):
+        start=view.get("byteOffset",0)
+        data=replacements.get(vi,buf[start:start+view["byteLength"]])
+        view.update(byteOffset=len(binary),byteLength=len(data))
+        binary.extend(data)
+        binary.extend(bytes(-len(binary)%4))
+    doc["buffers"][0]["byteLength"]=len(binary)
+    meta=json.dumps(doc,separators=(",",":"),allow_nan=False).encode()
+    meta+=b" "*(-len(meta)%4)
+    output=root/("native-"+str(budget)+".glb")
+    output.write_bytes(struct.pack("<4sII",b"glTF",2,28+len(meta)+len(binary))+
+                       struct.pack("<I4s",len(meta),b"JSON")+meta+
+                       struct.pack("<I4s",len(binary),b"BIN\x00")+binary)
+    after,data=parse_glb(output)
+    require([accessor(after,data,i) for i in range(len(expected))]==expected,
+            "repacked accessor drift")
+    glb_audit(output)
+    output.with_suffix(".json").write_text(json.dumps(dict(
+        glb=hash_file(output),rate=budget,kept=keep,parent=hash_file(source))))
+    emit("reduction",budget_urad=budget,keys=len(keep),bytes=output.stat().st_size,
+         sha256=hash_file(output),kept=keep,accessors=len(expected))
+
+
 def import_replay(path, rate, baseline):
     audit=glb_audit(path)
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -206,8 +308,14 @@ def import_replay(path, rate, baseline):
         require(set(row)==set(SIDES) and all(len(points)>=20 and all(
             len(p)==3 and all(math.isfinite(x) for x in p) for p in points)
             for points in row.values()),"invalid source geometry")
-    require(CLOCK%(2*rate)==0,"incomplete midpoint coverage")
-    stride=CLOCK//rate
+    if rate in BUDGETS:
+        require(witness["parent"]==hash_file(path.with_name("native-480.glb")),"control binding")
+        ticks=[i*(CLOCK//480) for i in witness["kept"]]
+    else:
+        ticks=list(range(0,TICKS,CLOCK//rate))
+    require(ticks[0]==0 and ticks[-1]==TICKS-1 and ticks==sorted(set(ticks)),"invalid key clock")
+    tick_set=set(ticks)
+    midpoints=[(a+b)//2 for a,b in zip(ticks,ticks[1:])]
     baked=[]
     holdouts=[]
     trajectory=[]
@@ -226,7 +334,7 @@ def import_replay(path, rate, baseline):
                 require(shifted>0.001,"one-frame negative failed")
         error=max(errors)
         trajectory.append(error)
-        if tick%stride==0:
+        if tick in tick_set:
             baked.append(error)
         else:
             holdouts.append(error)
@@ -234,7 +342,8 @@ def import_replay(path, rate, baseline):
          baked_count=len(baked),baked_max_m=max(baked),holdout_count=len(holdouts),
          holdout_max_m=max(holdouts),holdout_over=sum(e>=EPS for e in holdouts),
          worst_tick=trajectory.index(max(trajectory)),eps_m=EPS,
-         one_frame_negative=True,clock=CLOCK,midpoint_max_m=max(trajectory[stride//2::stride]))
+         one_frame_negative=True,clock=CLOCK,midpoint_max_m=max(trajectory[t] for t in midpoints),
+         unseen_max_m=max(trajectory[1::2]),adaptive=rate in BUDGETS)
     for offset in range(0,TICKS,160):
         emit("block",rate=rate,offset=offset,errors_m=trajectory[offset:offset+160])
     require(max(baked)<EPS,"baked trajectory mismatch")
@@ -262,10 +371,13 @@ if __name__=="__main__":
     require(tuple(bpy.app.version)==(5,2,5),"unadmitted Blender version")
     phase,directory,fps=sys.argv[sys.argv.index("--")+1:]
     rate=int(fps)
-    require(phase in ("export","import") and rate in (24,384,480,960),"experiment cell")
+    require(phase in ("export","import") and rate in (24,480)+BUDGETS,"experiment cell")
     root=Path(directory).resolve()
     path=root/("native-"+fps+".glb")
     if phase=="export":
-        source_export(path,rate)
+        if rate in BUDGETS:
+            adaptive(root,rate)
+        else:
+            source_export(path,rate)
     else:
         import_replay(path,rate,root/"native-24.glb")
