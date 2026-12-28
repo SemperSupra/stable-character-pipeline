@@ -11,6 +11,9 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"native-articulation-r
 import native_roundtrip as fixture
 
 EPS = 5e-6
+CLOCK = 3840
+PER_FRAME = CLOCK//24
+TICKS = 20*PER_FRAME+1
 SIDES = fixture.SIDES
 BONES = [fixture.bone_name(side, seg) for side in SIDES for seg in ("upper","lower")]
 require = fixture.require
@@ -38,6 +41,7 @@ def source_export(path, rate):
     for side in SIDES:
         fixture.get_mesh(side).parent=rig  # identity transforms
     scene=bpy.context.scene
+    require(rate%24==0 and CLOCK%(2*rate)==0,"rate must preserve source duration and midpoints")
     scale=rate//24
     scene.render.fps=rate
     scene.frame_start=1
@@ -53,8 +57,8 @@ def source_export(path, rate):
     samples={}
     # Only the unmodified 24 fps scene supplies the comparison trajectory.
     if rate==24:
-        for tick in range(161):
-            scene.frame_set(1+tick//8,subframe=(tick%8)/8)
+        for tick in range(TICKS):
+            scene.frame_set(1+tick//PER_FRAME,subframe=(tick%PER_FRAME)/PER_FRAME)
             bpy.context.view_layer.update()
             samples[str(tick)]={side:point_cloud(side) for side in SIDES}
     scene.frame_set(1)
@@ -197,17 +201,18 @@ def import_replay(path, rate, baseline):
     reference=json.loads(baseline.with_suffix(".json").read_text())
     require(reference["glb"]==hash_file(baseline) and reference["rate"]==24,"source binding")
     samples=reference["samples"]
-    require(set(samples)=={str(i) for i in range(161)},"source clock")
+    require(set(samples)=={str(i) for i in range(TICKS)},"source clock")
     for row in samples.values():
         require(set(row)==set(SIDES) and all(len(points)>=20 and all(
             len(p)==3 and all(math.isfinite(x) for x in p) for p in points)
             for points in row.values()),"invalid source geometry")
-    stride=192//rate
+    require(CLOCK%(2*rate)==0,"incomplete midpoint coverage")
+    stride=CLOCK//rate
     baked=[]
     holdouts=[]
     trajectory=[]
-    for tick in range(161):
-        frame=start+tick/8
+    for tick in range(TICKS):
+        frame=start+tick/PER_FRAME
         scene.frame_set(math.floor(frame),subframe=frame-math.floor(frame))
         bpy.context.view_layer.update()
         source=samples[str(tick)]
@@ -216,8 +221,8 @@ def import_replay(path, rate, baseline):
             points=point_cloud(side)
             require(all(math.isfinite(x) for p in points for x in p),"nonfinite point")
             errors.append(cloud_delta(source[side],points))
-            if tick==40:
-                shifted=cloud_delta(samples["48"][side],points)
+            if tick==5*PER_FRAME:
+                shifted=cloud_delta(samples[str(6*PER_FRAME)][side],points)
                 require(shifted>0.001,"one-frame negative failed")
         error=max(errors)
         trajectory.append(error)
@@ -225,12 +230,15 @@ def import_replay(path, rate, baseline):
             baked.append(error)
         else:
             holdouts.append(error)
-    emit("trajectory",rate=rate,frames=len(trajectory[::8]),integer_max_m=max(trajectory[::8]),
+    emit("trajectory",rate=rate,frames=len(trajectory[::PER_FRAME]),integer_max_m=max(trajectory[::PER_FRAME]),
          baked_count=len(baked),baked_max_m=max(baked),holdout_count=len(holdouts),
          holdout_max_m=max(holdouts),holdout_over=sum(e>=EPS for e in holdouts),
          worst_tick=trajectory.index(max(trajectory)),eps_m=EPS,
-         errors_m=trajectory,one_frame_negative=True)
+         one_frame_negative=True,clock=CLOCK,midpoint_max_m=max(trajectory[stride//2::stride]))
+    for offset in range(0,TICKS,160):
+        emit("block",rate=rate,offset=offset,errors_m=trajectory[offset:offset+160])
     require(max(baked)<EPS,"baked trajectory mismatch")
+    return_value=dict(rate=rate,max_m=max(trajectory),glb=hash_file(path),bytes=path.stat().st_size)
     mid=(start+end)/2
     scene.frame_set(math.floor(mid),subframe=mid-math.floor(mid))
     bpy.context.view_layer.update()
@@ -247,13 +255,14 @@ def import_replay(path, rate, baseline):
     require(displacement>0.00199,"negative imported displacement not detected")
     emit("fresh_import",glb=audit,frame_range=[start,end],oracle_max_m=observed,
          negative_wrong_time_m=wrong_time,negative_import_displacement_m=displacement,sha256=hash_file(path))
+    path.with_suffix(".result").write_text(json.dumps(return_value,allow_nan=False))
 
 
 if __name__=="__main__":
     require(tuple(bpy.app.version)==(5,2,5),"unadmitted Blender version")
     phase,directory,fps=sys.argv[sys.argv.index("--")+1:]
     rate=int(fps)
-    require(phase in ("export","import") and rate in (24,48,96),"experiment cell")
+    require(phase in ("export","import") and rate in (24,384,480,960),"experiment cell")
     root=Path(directory).resolve()
     path=root/("native-"+fps+".glb")
     if phase=="export":
