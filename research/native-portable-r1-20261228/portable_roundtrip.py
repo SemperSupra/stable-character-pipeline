@@ -48,11 +48,18 @@ def source_export(path):
             bone.keyframe_insert(data_path="rotation_euler",frame=frame,group=bone.name)
         fixture.measure(bent)
     scene.frame_set(1)
+    samples={}
+    for frame in range(1,22):
+        scene.frame_set(frame)
+        bpy.context.view_layer.update()
+        samples[str(frame)]={side:point_cloud(side) for side in SIDES}
+    scene.frame_set(1)
     result=bpy.ops.export_scene.gltf(
         filepath=str(path),export_format="GLB",export_animations=True,
         export_frame_range=True,export_force_sampling=True,export_skins=True,
         export_yup=True)
     require("FINISHED" in result and path.is_file(),"GLB export failed")
+    path.with_suffix(".json").write_text(json.dumps(dict(glb=hash_file(path),samples=samples),allow_nan=False))
     emit("export",bytes=path.stat().st_size,sha256=hash_file(path))
 
 
@@ -181,6 +188,25 @@ def import_replay(path):
         errors={side:cloud_delta(fixture.expected(side,bent),point_cloud(side)) for side in SIDES}
         require(all(err<EPS for err in errors.values()),name+" import oracle mismatch "+str(errors))
         observed[name]=errors
+    witness=json.loads(path.with_suffix(".json").read_text())
+    require(witness["glb"]==hash_file(path),"source witness binding")
+    trajectory=[]
+    for offset in range(21):
+        frame=start+offset
+        scene.frame_set(math.floor(frame),subframe=frame-math.floor(frame))
+        bpy.context.view_layer.update()
+        source=witness["samples"][str(offset+1)]
+        errors=[]
+        for side in SIDES:
+            points=point_cloud(side)
+            require(all(math.isfinite(x) for p in points for x in p),"nonfinite point")
+            errors.append(cloud_delta(source[side],points))
+            if offset==5:
+                shifted=cloud_delta(witness["samples"]["7"][side],points)
+                require(shifted>0.001,"one-frame negative failed")
+        require(max(errors)<EPS,"trajectory mismatch "+str((offset,errors)))
+        trajectory.append(max(errors))
+    emit("trajectory",frames=len(trajectory),max_m=max(trajectory),errors_m=trajectory,one_frame_negative=True)
     mid=(start+end)/2
     scene.frame_set(math.floor(mid),subframe=mid-math.floor(mid))
     bpy.context.view_layer.update()

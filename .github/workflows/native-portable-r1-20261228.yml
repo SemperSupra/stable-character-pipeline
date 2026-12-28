@@ -1,7 +1,7 @@
 name: Original native portable rig and animated skin GLB roundtrip
 on:
   push:
-    branches: [research/native-portable-r1-20261228]
+    branches: [research/native-portable-r2-20261228]
     paths:
       - '.github/workflows/native-portable-r1-20261228.yml'
       - 'research/native-portable-r1-20261228/**'
@@ -24,7 +24,7 @@ jobs:
           src=research/native-portable-r1-20261228/portable_roundtrip.py
           parent=research/native-articulation-r1-20261227/native_roundtrip.py
           test "$(git hash-object "$parent")" = 8f12358879770b61af38727e22341fcce3eaa57e
-          test "$(git hash-object "$src")" = 5095a4fd6d5cdb2e437147c7dde60c096e3a38f3
+          test "$(git hash-object "$src")" = 1306914935a0504f46eb429234e6d4a1cc60823a
           git hash-object "$policy" "$src"
           test "$(git hash-object "$policy")" = 346a4a8b284a4aab8dac45f3f816b9e23a01ef57
           python3 -m py_compile "$src"
