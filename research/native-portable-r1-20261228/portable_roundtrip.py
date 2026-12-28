@@ -32,16 +32,18 @@ def cloud_delta(expected, observed):
                max(min(math.dist(a,b) for a in expected) for b in observed))
 
 
-def source_export(path):
+def source_export(path, rate):
     fixture.build()
     rig=fixture.get_rig()
     for side in SIDES:
         fixture.get_mesh(side).parent=rig  # identity transforms
     scene=bpy.context.scene
-    scene.render.fps=24
+    scale=rate//24
+    scene.render.fps=rate
     scene.frame_start=1
-    scene.frame_end=21
-    for frame,bent in ((1,False),(11,True),(21,False)):
+    scene.frame_end=1+20*scale
+    for offset,bent in ((0,False),(10,True),(20,False)):
+        frame=1+offset*scale
         scene.frame_set(frame)
         fixture.pose(bent)
         for bone in rig.pose.bones:
@@ -49,18 +51,20 @@ def source_export(path):
         fixture.measure(bent)
     scene.frame_set(1)
     samples={}
-    for frame in range(1,22):
-        scene.frame_set(frame)
-        bpy.context.view_layer.update()
-        samples[str(frame)]={side:point_cloud(side) for side in SIDES}
+    # Only the unmodified 24 fps scene supplies the comparison trajectory.
+    if rate==24:
+        for tick in range(161):
+            scene.frame_set(1+tick//8,subframe=(tick%8)/8)
+            bpy.context.view_layer.update()
+            samples[str(tick)]={side:point_cloud(side) for side in SIDES}
     scene.frame_set(1)
     result=bpy.ops.export_scene.gltf(
         filepath=str(path),export_format="GLB",export_animations=True,
         export_frame_range=True,export_force_sampling=True,export_skins=True,
         export_yup=True)
     require("FINISHED" in result and path.is_file(),"GLB export failed")
-    path.with_suffix(".json").write_text(json.dumps(dict(glb=hash_file(path),samples=samples),allow_nan=False))
-    emit("export",bytes=path.stat().st_size,sha256=hash_file(path))
+    path.with_suffix(".json").write_text(json.dumps(dict(glb=hash_file(path),rate=rate,samples=samples),allow_nan=False))
+    emit("export",rate=rate,bytes=path.stat().st_size,sha256=hash_file(path))
 
 
 def parse_glb(path):
@@ -168,7 +172,7 @@ def point_cloud(side):
         eva.to_mesh_clear()
 
 
-def import_replay(path):
+def import_replay(path, rate, baseline):
     audit=glb_audit(path)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene=bpy.context.scene
@@ -189,24 +193,44 @@ def import_replay(path):
         require(all(err<EPS for err in errors.values()),name+" import oracle mismatch "+str(errors))
         observed[name]=errors
     witness=json.loads(path.with_suffix(".json").read_text())
-    require(witness["glb"]==hash_file(path),"source witness binding")
+    require(witness["glb"]==hash_file(path) and witness["rate"]==rate,"candidate binding")
+    reference=json.loads(baseline.with_suffix(".json").read_text())
+    require(reference["glb"]==hash_file(baseline) and reference["rate"]==24,"source binding")
+    samples=reference["samples"]
+    require(set(samples)=={str(i) for i in range(161)},"source clock")
+    for row in samples.values():
+        require(set(row)==set(SIDES) and all(len(points)>=20 and all(
+            len(p)==3 and all(math.isfinite(x) for x in p) for p in points)
+            for points in row.values()),"invalid source geometry")
+    stride=192//rate
+    baked=[]
+    holdouts=[]
     trajectory=[]
-    for offset in range(21):
-        frame=start+offset
+    for tick in range(161):
+        frame=start+tick/8
         scene.frame_set(math.floor(frame),subframe=frame-math.floor(frame))
         bpy.context.view_layer.update()
-        source=witness["samples"][str(offset+1)]
+        source=samples[str(tick)]
         errors=[]
         for side in SIDES:
             points=point_cloud(side)
             require(all(math.isfinite(x) for p in points for x in p),"nonfinite point")
             errors.append(cloud_delta(source[side],points))
-            if offset==5:
-                shifted=cloud_delta(witness["samples"]["7"][side],points)
+            if tick==40:
+                shifted=cloud_delta(samples["48"][side],points)
                 require(shifted>0.001,"one-frame negative failed")
-        require(max(errors)<EPS,"trajectory mismatch "+str((offset,errors)))
-        trajectory.append(max(errors))
-    emit("trajectory",frames=len(trajectory),max_m=max(trajectory),errors_m=trajectory,one_frame_negative=True)
+        error=max(errors)
+        trajectory.append(error)
+        if tick%stride==0:
+            baked.append(error)
+        else:
+            holdouts.append(error)
+    emit("trajectory",rate=rate,frames=len(trajectory[::8]),integer_max_m=max(trajectory[::8]),
+         baked_count=len(baked),baked_max_m=max(baked),holdout_count=len(holdouts),
+         holdout_max_m=max(holdouts),holdout_over=sum(e>=EPS for e in holdouts),
+         worst_tick=trajectory.index(max(trajectory)),eps_m=EPS,
+         errors_m=trajectory,one_frame_negative=True)
+    require(max(baked)<EPS,"baked trajectory mismatch")
     mid=(start+end)/2
     scene.frame_set(math.floor(mid),subframe=mid-math.floor(mid))
     bpy.context.view_layer.update()
@@ -227,6 +251,12 @@ def import_replay(path):
 
 if __name__=="__main__":
     require(tuple(bpy.app.version)==(5,2,5),"unadmitted Blender version")
-    phase,path=sys.argv[sys.argv.index("--")+1:]
-    require(phase in ("export","import"),"phase")
-    (source_export if phase=="export" else import_replay)(Path(path).resolve())
+    phase,directory,fps=sys.argv[sys.argv.index("--")+1:]
+    rate=int(fps)
+    require(phase in ("export","import") and rate in (24,48,96),"experiment cell")
+    root=Path(directory).resolve()
+    path=root/("native-"+fps+".glb")
+    if phase=="export":
+        source_export(path,rate)
+    else:
+        import_replay(path,rate,root/"native-24.glb")
