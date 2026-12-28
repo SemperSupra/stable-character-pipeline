@@ -1,7 +1,7 @@
-name: Original native portable rig and animated skin GLB roundtrip
+name: Native portable animation sampling R3
 on:
   push:
-    branches: [research/native-portable-r2-20261228]
+    branches: [research/native-portable-r3-20261228]
     paths:
       - '.github/workflows/native-portable-r1-20261228.yml'
       - 'research/native-portable-r1-20261228/**'
@@ -24,7 +24,7 @@ jobs:
           src=research/native-portable-r1-20261228/portable_roundtrip.py
           parent=research/native-articulation-r1-20261227/native_roundtrip.py
           test "$(git hash-object "$parent")" = 8f12358879770b61af38727e22341fcce3eaa57e
-          test "$(git hash-object "$src")" = 1306914935a0504f46eb429234e6d4a1cc60823a
+          test "$(git hash-object "$src")" = e15e511a279547435c15f6efba5b49e3b684a156
           git hash-object "$policy" "$src"
           test "$(git hash-object "$policy")" = 346a4a8b284a4aab8dac45f3f816b9e23a01ef57
           python3 -m py_compile "$src"
@@ -48,19 +48,16 @@ jobs:
           sha256sum "$binary"
           printf 'NATIVE_BIN=%s\n' "$binary" >> "$GITHUB_ENV"
           "$binary" --version | head -8
-      - name: Native original rig animation GLB export
+      - name: Export at three rates and replay against common 24 fps source
         shell: bash
         run: |
           set -euo pipefail
           src=research/native-portable-r1-20261228/portable_roundtrip.py
-          output="$RUNNER_TEMP/native-portable.glb"
-          "$NATIVE_BIN" --background --factory-startup --threads 2 --python-exit-code 17 --python "$src" -- export "$output"
-          sha256sum "$output"
-      - name: Independent GLB accessor audit and fresh native animation replay
-        shell: bash
-        run: |
-          set -euo pipefail
-          src=research/native-portable-r1-20261228/portable_roundtrip.py
-          output="$RUNNER_TEMP/native-portable.glb"
-          sha256sum "$output"
-          "$NATIVE_BIN" --background --factory-startup --threads 2 --python-exit-code 17 --python "$src" -- import "$output"
+          output="$RUNNER_TEMP/clock-comparison"
+          mkdir "$output"
+          for fps in 24 48 96; do
+            for phase in export import; do
+              "$NATIVE_BIN" --background --factory-startup --threads 2 --python-exit-code 17 --python "$src" -- "$phase" "$output" "$fps"
+            done
+          done
+          sha256sum "$output"/*
