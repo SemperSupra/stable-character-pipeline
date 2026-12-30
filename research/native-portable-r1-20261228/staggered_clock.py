@@ -5,6 +5,7 @@ from pathlib import Path
 import struct
 import sys
 import bpy
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 import portable_roundtrip as r6
 
 require = r6.require

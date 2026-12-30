@@ -28,7 +28,7 @@ jobs:
           git hash-object "$policy" "$src"
           test "$(git hash-object "$policy")" = 346a4a8b284a4aab8dac45f3f816b9e23a01ef57
           r7=research/native-portable-r1-20261228/staggered_clock.py
-          test "$(git hash-object "$r7")" = 0b0d26ee050e15b44ce4f46d6f0fad2caa936773
+          test "$(git hash-object "$r7")" = f4559fa9f4ec87af1ae0ae4cdc8b3967dccd11ee
           python3 -m py_compile "$src" "$r7"
           v="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["default_candidate"]["version"])' "$policy")"
           expected="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["default_candidate"]["archive_sha256"])' "$policy")"
