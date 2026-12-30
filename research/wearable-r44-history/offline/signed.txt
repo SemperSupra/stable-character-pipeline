@@ -1,0 +1,8 @@
+raw/relief-3-12-000-68.bin [np.int64(40), np.float64(1.0), np.int64(2), np.int64(0), 7.6432, 3.892, -2.7729, 7.6432]
+raw/relief-3-12-010-88.bin [np.int64(54), np.float64(4.333), np.int64(17), np.int64(2), 19.9, 7.158, -12.0979, 19.9]
+raw/relief-2-24-000-68.bin [np.int64(23), np.float64(0.0), np.int64(8), np.int64(0), 10.2735, 6.0218, -4.8849, 10.2735]
+raw/relief-2-24-010-08.bin [np.int64(22), np.float64(3.5), np.int64(10), np.int64(0), 26.7, 14.3849, -6.8759, 26.7]
+raw/relief-3-24-111-08.bin [np.int64(21), np.float64(4.333), np.int64(5), np.int64(2), 54.2919, 17.0174, -25.6582, 54.2919]
+raw/relief-3-12-111-68.bin [np.int64(55), np.float64(3.667), np.int64(12), np.int64(1), 20.0618, 7.7623, -11.7333, 20.0618]
+raw/flank-3-68.bin [np.int64(54), np.float64(3.667), np.int64(6), np.int64(0), 32.6143, 9.9543, -25.6916, 32.6143]
+raw/shoulder-3-68.bin [np.int64(56), np.float64(3.667), np.int64(12), np.int64(0), 44.2316, 12.9326, -23.3937, 44.2316]
