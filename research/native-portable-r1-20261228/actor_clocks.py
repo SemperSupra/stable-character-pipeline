@@ -23,6 +23,7 @@ def load_actor(actor, track, directory):
     added=[o for o in bpy.context.scene.objects if o.as_pointer() not in previous]
     rigs=[o for o in added if o.type=="ARMATURE"]
     meshes=[o for o in added if o.type=="MESH"]
+    r6.emit("r8_census",actor=actor,track=track,before_count=len(previous), added=[(o.name,o.type) for o in added], scene=[(o.name,o.type) for o in bpy.context.scene.objects])
     require(len(rigs)==1 and len(meshes)==2,"actor rig/mesh census")
     rig=rigs[0]
     require(rig.animation_data and rig.animation_data.action and all(

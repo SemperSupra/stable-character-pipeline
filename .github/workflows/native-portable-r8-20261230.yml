@@ -30,7 +30,7 @@ jobs:
           r7=research/native-portable-r1-20261228/staggered_clock.py
           test "$(git hash-object "$r7")" = 44cd4a63a4e5cdd813db69c3cdd8555deb54fdd1
           r8=research/native-portable-r1-20261228/actor_clocks.py
-          test "$(git hash-object "$r8")" = 43ecf68e3be688351f3268a98e44f947876a5c81
+          test "$(git hash-object "$r8")" = 6690991c5032fee70fb800461f4b7f457662b682
           python3 -m py_compile "$src" "$r7" "$r8"
           v="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["default_candidate"]["version"])' "$policy")"
           expected="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["default_candidate"]["archive_sha256"])' "$policy")"
