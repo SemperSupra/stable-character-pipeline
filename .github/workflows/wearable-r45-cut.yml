@@ -1,7 +1,7 @@
 name: Wearable R45 fixed budget screen
 on:
   push:
-    branches: ['research/wearable-r45-cut-20261230']
+    branches: ['research/wearable-r44-history-20261230']
     paths:
       - 'research/wearable-r45-cut/*.py'
       - '.github/workflows/wearable-r45-cut.yml'
