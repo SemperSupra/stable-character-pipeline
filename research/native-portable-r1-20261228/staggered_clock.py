@@ -45,8 +45,13 @@ def build(root, delayed):
         if name not in r6.BONES:
             require(all(v == values[0] for v in values), "non-bone animated channel")
             continue
-        if target["path"] == "rotation":
-            seen.add(name)
+        times0 = before[sampler["input"]]
+        r6.emit("r7_channel",bone=name,path=target["path"],count=len(times0),
+                start=times0[0][0],end=times0[-1][0],constant=all(v == values[0] for v in values))
+        if target["path"] != "rotation":
+            require(all(v == values[0] for v in values), "varying nonrotation not admitted")
+            continue
+        seen.add(name)
         if not name.startswith("right_"):
             continue
         old_idx = sampler["input"]
@@ -83,7 +88,7 @@ def build(root, delayed):
     for ch in actual["animations"][0]["channels"]:
         n = nodes[ch["target"]["node"]].get("name")
         sm = actual["animations"][0]["samplers"][ch["sampler"]]
-        require((sm["input"] >= len(before)) == (n in r6.BONES and n.startswith("right_")),
+        require((sm["input"] >= len(before)) == (n in r6.BONES and n.startswith("right_") and ch["target"]["path"]=="rotation"),
                 "wrong channel clock assignment")
     r6.emit("r7_build", cell=name, glb=r6.hash_file(path), source=r6.hash_file(src),
             preserved_accessors=len(before), appended_clocks=len(clocks))
