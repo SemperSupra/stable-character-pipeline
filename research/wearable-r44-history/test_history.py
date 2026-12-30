@@ -14,3 +14,11 @@ class TestHistory(unittest.TestCase):
     def test_reject(self):
         with self.assertRaises(ValueError): sub([0],[])
         with self.assertRaises(ValueError): need(gap([(0,0)],[(1,0)])<1e-7,'support')
+    def test_equal_extremes_remain_local(self):
+        delta=[0]*2592
+        delta[23],delta[0]=-9,9
+        self.assertEqual(summary(delta),[9,1,2,0,2])
+    def test_restarts(self):
+        self.assertEqual(plans('000'),('68',))
+        self.assertEqual(set(plans('010')),{'08','68','68r','88','66','86'})
+        self.assertEqual(plans('111'),plans('010'))
