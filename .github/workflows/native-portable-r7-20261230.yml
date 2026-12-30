@@ -1,0 +1,88 @@
+name: Native portable independent staggered clocks R7
+on:
+  push:
+    branches: [research/native-portable-r7-20261230]
+    paths:
+      - '.github/workflows/native-portable-r7-20261230.yml'
+      - 'research/native-portable-r1-20261228/**'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Admit exact authorized source-safe Blender and witness bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          policy=research/blender-r9-xpbd-hybrid-materials-20261210/runtime-policy.json
+          src=research/native-portable-r1-20261228/portable_roundtrip.py
+          parent=research/native-articulation-r1-20261227/native_roundtrip.py
+          test "$(git hash-object "$parent")" = 8f12358879770b61af38727e22341fcce3eaa57e
+          test "$(git hash-object "$src")" = 04430d074b12ab8d78d7c85b11f4970f009d7c76
+          git hash-object "$policy" "$src"
+          test "$(git hash-object "$policy")" = 346a4a8b284a4aab8dac45f3f816b9e23a01ef57
+          r7=research/native-portable-r1-20261228/staggered_clock.py
+          test "$(git hash-object "$r7")" = 44cd4a63a4e5cdd813db69c3cdd8555deb54fdd1
+          python3 -m py_compile "$src" "$r7"
+          v="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["default_candidate"]["version"])' "$policy")"
+          expected="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["default_candidate"]["archive_sha256"])' "$policy")"
+          test "$v" = 5.2.5
+          test "$expected" = 6a93f1316ea794dec3027129fbc05f48b368184be25a8f993dd0301a6020a204
+          dir="$RUNNER_TEMP/blender-native-portable"
+          mkdir "$dir"
+          cd "$dir"
+          url=https://download.blender.org/release/Blender5.2
+          tarball="blender-$v-linux-x64.tar.xz"
+          curl --retry 2 --retry-all-errors --connect-timeout 20 --max-time 120 -fLsS "$url/blender-$v.sha256" -o official.sha256
+          manifest="$(grep -F "$tarball" official.sha256 | awk '{print $1}')"
+          test "$manifest" = "$expected"
+          curl --retry 2 --retry-all-errors --connect-timeout 20 --max-time 240 -fLsS "$url/$tarball" -o "$tarball"
+          printf '%s  %s\n' "$expected" "$tarball" | sha256sum -c -
+          tar -xJf "$tarball"
+          binary="$dir/blender-$v-linux-x64/blender"
+          test -x "$binary"
+          sha256sum "$binary"
+          printf 'NATIVE_BIN=%s\n' "$binary" >> "$GITHUB_ENV"
+          "$binary" --version | head -8
+      - name: Generate pinned R6 and compare staggered channel groups
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=research/native-portable-r1-20261228/portable_roundtrip.py
+          r7=research/native-portable-r1-20261228/staggered_clock.py
+          output="$RUNNER_TEMP/staggered-clock"
+          mkdir "$output"
+          for fps in 24 480 8 aligned; do
+            "$NATIVE_BIN" --background --factory-startup --threads 2 --python-exit-code 17 --python "$src" -- export "$output" "$fps"
+          done
+          for phase in build positive negative; do
+            "$NATIVE_BIN" --background --factory-startup --threads 2 --python-exit-code 17 --python "$r7" -- "$phase" "$output"
+          done
+          sha256sum "$output"/*.glb "$output"/*.result
+          python3 - "$output" <<'PY'
+          import hashlib, json, math, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          for name in ("r7-stagger", "r7-shift-right"):
+              path = root / (name + ".glb")
+              row = json.loads(path.with_suffix(".result").read_text())
+              if row["cell"] != name or row["glb"] != hashlib.sha256(path.read_bytes()).hexdigest() or row["n"] != 1857:
+                  raise SystemExit("unbound or incomplete result")
+              for key in ("left_max","right_max","treatment_right_max"):
+                  if not math.isfinite(row[key]) or row[key] < 0: raise SystemExit("invalid error")
+              if row["left_max"] >= 5e-6 or row["treatment_right_max"] >= 5e-6:
+                  raise SystemExit("unexpected control drift")
+              if name == "r7-stagger":
+                  if row["right_over"] != 0 or row["right_max"] >= 5e-6:
+                      raise SystemExit("stagger failure")
+              elif row["right_over"] <= 100 or row["right_max"] <= .001:
+                  raise SystemExit("shift negative not detected")
+              print(row)
+          print("PASS_STAGGERED_CHANNEL_GROUPS_SAMPLED_ONLY")
+          PY
+
