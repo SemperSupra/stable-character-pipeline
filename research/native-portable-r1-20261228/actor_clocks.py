@@ -24,8 +24,14 @@ def load_actor(actor, track, directory):
     rigs=[o for o in added if o.type=="ARMATURE"]
     meshes=[o for o in added if o.type=="MESH"]
     r6.emit("r8_census",actor=actor,track=track,before_count=len(previous), added=[(o.name,o.type) for o in added], scene=[(o.name,o.type) for o in bpy.context.scene.objects])
-    require(len(rigs)==1 and len(meshes)==2,"actor rig/mesh census")
+    require(len(rigs)==1,"actor rig census")
     rig=rigs[0]
+    shapes={b.custom_shape.as_pointer() for b in rig.pose.bones if b.custom_shape}
+    helpers=[m for m in meshes if m.as_pointer() in shapes]
+    require(all(not any(k.type=="ARMATURE" for k in m.modifiers) for m in helpers),"display shape is skin-bound")
+    meshes=[m for m in meshes if m.as_pointer() not in shapes]
+    r6.emit("r8_display_shapes",actor=actor,shape_count=len(shapes),helper_names=[m.name for m in helpers],skin_names=[m.name for m in meshes])
+    require(len(meshes)==2,"actor skin census or unclassified mesh")
     require(rig.animation_data and rig.animation_data.action and all(
         bone in rig.data.bones for bone in r6.BONES),"actor action or bone missing")
     mapping={}
@@ -40,7 +46,7 @@ def load_actor(actor, track, directory):
     root=bpy.data.objects.new(actor+"_spatial_root",None)
     bpy.context.collection.objects.link(root)
     for o in added:
-        if o.parent not in added: o.parent=root
+        if o not in helpers and o.parent not in added: o.parent=root
     rig.name=actor+"_rig"
     root.location.x=ACTORS[actor][0]
     bpy.context.view_layer.update()
