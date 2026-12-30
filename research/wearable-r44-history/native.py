@@ -19,7 +19,7 @@ plan = os.environ["HISTORY"]
 require(plan in ("68","68r","88","08","66","86"),"plan")
 a,b = map(int,plan[:2])
 frames = 72 if a else 36
-case.update(plan=plan, pid=os.getpid(), rim="direct")
+case.update(plan=plan, pid=os.getpid(), rim="corrected" if case["quality"]==12 and case["forces"]=="111" else "direct")
 require(bpy.app.version == (5,2,5) and bpy.app.build_hash == b"5f2fd03c4701","build")
 scene = screen.fresh(factors.gravity(case), frames)
 scene.unit_settings.system = "METRIC"

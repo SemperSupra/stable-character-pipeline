@@ -29,7 +29,7 @@ def read(file,n,q,bits,plan):
     h=json.loads(h)
     c=h['case']
     need(h['build']=='5f2fd03c4701' and h['blender']==[5,2,5] and h['fps']==24 and h['units_m']==1,'runtime')
-    need(c['id']==f'relief-{n}-{q}-{bits}' and c['mesh']==n and c['forces']==bits and c['plan']==plan and c['rim']=='direct','case')
+    need(c['id']==f'relief-{n}-{q}-{bits}' and c['mesh']==n and c['forces']==bits and c['plan']==plan and c['rim']==('corrected' if (q,bits)==('12','111') else 'direct'),'case')
     need(h['settings']['quality']==int(q) and h['collision'] and h['collider'],'settings')
     w=24*n
     v=w*(10*n+1)

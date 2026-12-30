@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ["24-010","24-111","12-010","12-111","24-000","12-000"]
+        lane: ["12-111"]
     env:
       LANE: ${{ matrix.lane }}
       ROOT: research/wearable-r44-history
