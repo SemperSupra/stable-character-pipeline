@@ -1,0 +1,86 @@
+name: Native two-actor independent track assignment R8
+on:
+  push:
+    branches: [research/native-portable-r8-20261230]
+    paths:
+      - '.github/workflows/native-portable-r8-20261230.yml'
+      - 'research/native-portable-r1-20261228/**'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Admit exact authorized source-safe Blender and witness bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          policy=research/blender-r9-xpbd-hybrid-materials-20261210/runtime-policy.json
+          src=research/native-portable-r1-20261228/portable_roundtrip.py
+          parent=research/native-articulation-r1-20261227/native_roundtrip.py
+          test "$(git hash-object "$parent")" = 8f12358879770b61af38727e22341fcce3eaa57e
+          test "$(git hash-object "$src")" = 04430d074b12ab8d78d7c85b11f4970f009d7c76
+          git hash-object "$policy" "$src"
+          test "$(git hash-object "$policy")" = 346a4a8b284a4aab8dac45f3f816b9e23a01ef57
+          r7=research/native-portable-r1-20261228/staggered_clock.py
+          test "$(git hash-object "$r7")" = 44cd4a63a4e5cdd813db69c3cdd8555deb54fdd1
+          r8=research/native-portable-r1-20261228/actor_clocks.py
+          test "$(git hash-object "$r8")" = ce2335a60f1a2facdc784125420a156c799e8e8d
+          python3 -m py_compile "$src" "$r7" "$r8"
+          v="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["default_candidate"]["version"])' "$policy")"
+          expected="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["default_candidate"]["archive_sha256"])' "$policy")"
+          test "$v" = 5.2.5
+          test "$expected" = 6a93f1316ea794dec3027129fbc05f48b368184be25a8f993dd0301a6020a204
+          dir="$RUNNER_TEMP/blender-native-portable"
+          mkdir "$dir"
+          cd "$dir"
+          url=https://download.blender.org/release/Blender5.2
+          tarball="blender-$v-linux-x64.tar.xz"
+          curl --retry 2 --retry-all-errors --connect-timeout 20 --max-time 120 -fLsS "$url/blender-$v.sha256" -o official.sha256
+          manifest="$(grep -F "$tarball" official.sha256 | awk '{print $1}')"
+          test "$manifest" = "$expected"
+          curl --retry 2 --retry-all-errors --connect-timeout 20 --max-time 240 -fLsS "$url/$tarball" -o "$tarball"
+          printf '%s  %s\n' "$expected" "$tarball" | sha256sum -c -
+          tar -xJf "$tarball"
+          binary="$dir/blender-$v-linux-x64/blender"
+          test -x "$binary"
+          sha256sum "$binary"
+          printf 'NATIVE_BIN=%s\n' "$binary" >> "$GITHUB_ENV"
+          "$binary" --version | head -8
+      - name: Generate exact inputs and qualify independent actors
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=research/native-portable-r1-20261228/portable_roundtrip.py
+          r7=research/native-portable-r1-20261228/staggered_clock.py
+          r8=research/native-portable-r1-20261228/actor_clocks.py
+          output="$RUNNER_TEMP/actor-clock"
+          mkdir "$output"
+          for fps in 24 480 8 aligned; do
+            "$NATIVE_BIN" --background --factory-startup --threads 2 --python-exit-code 17 --python "$src" -- export "$output" "$fps"
+          done
+          "$NATIVE_BIN" --background --factory-startup --threads 2 --python-exit-code 17 --python "$r7" -- build "$output"
+          for cell in correct swapped; do
+            "$NATIVE_BIN" --background --factory-startup --threads 2 --python-exit-code 17 --python "$r8" -- "$cell" "$output"
+          done
+          python3 - "$output" <<'PY'
+          import json, math, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          for cell in ("correct","swapped"):
+              data=json.loads((root/f"r8-{cell}.json").read_text())
+              if set(data)!={"A_left","A_right","B_left","B_right"}: raise SystemExit("census")
+              for label,row in data.items():
+                  if not all(math.isfinite(row[k]) and row[k]>=0 for k in ("actual_max","intended_max")): raise SystemExit("nonfinite")
+                  if row["actual_max"]>=5e-6: raise SystemExit("actual geometry")
+                  if cell=="swapped" and label.endswith("_right"):
+                      if row["intended_max"]<=.001 or row["intended_over"]<=100: raise SystemExit("swapped negative")
+                  elif row["intended_max"]>=5e-6 or row["intended_over"]!=0: raise SystemExit("intended geometry")
+              print(cell,data)
+          print("PASS_TWO_INDEPENDENT_SYNTHETIC_ACTOR_TRACKS_SAMPLED_ONLY")
+          PY
+
